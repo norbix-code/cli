@@ -136,8 +136,11 @@ PROD copy, so the PROD OAuth client must list that environment's URI too. For
 Apple, also add the project host under the Services ID's "Domains and
 Subdomains". The sign-in start runs on the same host: the public config's
 `auth.socialSignIn[]` carries it as `startUrl` (with `callbackUrl` next to
-it). A start opened on another host — the shared API host, where the SDKs'
-`socialSignInUrl` still points — is sent there once (302).
+it), and the SDKs' `socialSignInUrl` builds the same link. Do not start on the
+shared API host (`api.norbix.ai`): it serves one region and refuses a project
+processed in another (`CM-ERRORS-PROJECTS-040`). Native apps open the start in
+the system browser auth session with `mode=<the integration's app mode>`
+(the mode's Callback URL is the app scheme) and PKCE.
 
 ## Keyless cloud setup (every module)
 
