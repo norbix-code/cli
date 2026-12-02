@@ -121,6 +121,23 @@ providers. No default either: the app names the provider when a user signs in.
 | `norbix membership integration disable <id> [--yes]` | turn it off | `PUT /{Id}/disable` |
 | `norbix membership integration delete <id> [--yes]` | delete it | `DELETE /{Id}` |
 
+**The redirect URI to register at the provider.** `norbix membership
+integration <id> --env <ENV>` shows it as `callbackUrl` (for the environment
+you name; without one, the integration's own). It is on the project's own API
+host and names the environment:
+
+```
+https://pr-<32 hex>.api.<domain>/v3/membership/auth/social/<provider>/callback/<projectId>/<ENV>
+```
+
+Register one URI per environment that signs users in (users land in that
+environment). An environment without its own copy of the integration uses the
+PROD copy, so the PROD OAuth client must list that environment's URI too. For
+Apple, also add the project host under the Services ID's "Domains and
+Subdomains". The sign-in start runs on the same host: the SDKs'
+`socialSignInUrl` builds it, and the public config's `auth.socialSignIn[]`
+carries it as `startUrl` (with `callbackUrl` next to it).
+
 ## Keyless cloud setup (every module)
 
 `norbix integrations keyless-setup <module> <cloud>` — `GET
