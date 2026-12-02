@@ -134,9 +134,10 @@ Register one URI per environment that signs users in (users land in that
 environment). An environment without its own copy of the integration uses the
 PROD copy, so the PROD OAuth client must list that environment's URI too. For
 Apple, also add the project host under the Services ID's "Domains and
-Subdomains". The sign-in start runs on the same host: the SDKs'
-`socialSignInUrl` builds it, and the public config's `auth.socialSignIn[]`
-carries it as `startUrl` (with `callbackUrl` next to it).
+Subdomains". The sign-in start runs on the same host: the public config's
+`auth.socialSignIn[]` carries it as `startUrl` (with `callbackUrl` next to
+it). A start opened on another host — the shared API host, where the SDKs'
+`socialSignInUrl` still points — is sent there once (302).
 
 ## Keyless cloud setup (every module)
 
