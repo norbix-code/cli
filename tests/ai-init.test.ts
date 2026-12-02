@@ -131,7 +131,9 @@ describe('norbix ai init', () => {
     // Review batch 3: one more checklist line (a new schema comes with its form and list columns).
     // 2026-11-24: one more checklist line (workflow steps: built-in first, then an existing function).
     // Review batch 4: one more build-contract line (the naming rule).
-    expect(skill.split('\n').length).toBeLessThanOrEqual(108)
+    // 2026-12-02 (sup_5mQE): one more checklist line (social sign-in: start on the project host, native = system browser + mode + PKCE).
+    expect(skill.split('\n').length).toBeLessThanOrEqual(109)
+    expect(skill).toContain('Social sign-in (Google, Apple, …): the button opens `auth.socialSignIn[].startUrl`')
     expect(skill).toContain('Workflow steps: built-in first, then an existing function, then your own.')
     expect(skill).toContain('a function that does what a built-in step does')
     expect(skill).toContain('## Build checklist')
