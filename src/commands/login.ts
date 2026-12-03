@@ -38,10 +38,14 @@ export const WAIT_SLICE_MS = 90_000
 export default class Login extends BaseCommand {
   static description = `Log in to Norbix.
 
-Default: browser sign-in. The CLI shows a one-time code, prints "Open this
-link to sign in:" with the link on its own line, and opens the Norbix
-dashboard (if no browser opens, open the link yourself); you sign in there, pick the roles the CLI gets, and press
-Allow. The CLI then works as an AI service user named "Norbix CLI
+Default: browser sign-in. The CLI first prints "Open this link to sign in:"
+with the full link on its own line (the one-time code is in it), then the
+code, and opens the Norbix dashboard at once — no ENTER to press (if no
+browser opens, open the link yourself); you sign in there, pick the roles the
+CLI gets, and press Allow.
+
+--profile <name> that does not exist yet: the sign-in creates it, with the
+host and the project of the sign-in. The CLI then works as an AI service user named "Norbix CLI
 (<this computer>)" with exactly those roles — never more than you have. You
 can remove it any time in the dashboard under Account → AI service users.
 
@@ -108,6 +112,9 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
 
   /** Saving an API key needs no network; the browser modes discover the host in `run`. */
   static discoversHost = false
+
+  /** `--profile <new>` creates that profile (with the host and project of the sign-in). */
+  static createsProfile = true
 
   async run(): Promise<unknown> {
     const result = await this.signIn()
@@ -264,6 +271,7 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
         userCode: start.userCode,
         verificationUri: start.verificationUri,
         verificationUriComplete: start.verificationUriComplete,
+        signInText: start.signInText,
         expiresAt: new Date(now + expiresIn * 1000).toISOString(),
         interval: start.interval ?? 5,
         host,
@@ -289,17 +297,17 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
     }
 
     const minutes = Math.round(expiresIn / 60)
+    // The full link comes first, on its own line, even when a browser opens: a coding agent shows it in
+    // the chat, and the code is already in it (review batch 5, item 18 c).
     this.log('')
-    this.log(`  Your one-time code:  ${start.userCode}`)
-    this.log('')
-    // The link stays on its own line even when a browser opens: a coding agent shows it in the chat.
     this.log(signInText(start))
-    this.log('Check that the dashboard shows the same code, then pick the roles the CLI gets.')
-    if (flags['no-browser'] || !canOpenBrowser()) {
+    this.log('')
+    this.log(`Your one-time code: ${start.userCode} — check that the dashboard shows the same code, then pick the roles the CLI gets.`)
+    // No "Press ENTER" prompt: in an agent's pseudo-terminal it blocked the sign-in before it polled.
+    // A real terminal on a desktop opens the browser at once; everything else prints the link only.
+    if (flags['no-browser'] || !canOpenBrowser() || !this.isInteractive()) {
       this.log('No browser is opened here: open the link on any device.')
-    } else if (this.isInteractive()) {
-      const {input} = await import('@inquirer/prompts')
-      await input({message: 'Press ENTER to open the browser...'})
+    } else {
       openBrowser(link)
     }
 
@@ -408,6 +416,18 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
     }
   }
 
+  /**
+   * `login --profile <name>` with a name that is not in ~/.norbix/config yet: the profile is written now,
+   * with the host and the project of this sign-in, so `--profile <name>` works for every later command
+   * (review batch 5, item 18 a). An existing profile is never changed here. Returns the name when created.
+   */
+  private createProfile(ctx: ResolvedContext, host: string, projectId: string | undefined): string | undefined {
+    const name = ctx.profileName
+    if (!name || readProfiles()[name]) return undefined
+    writeProfile(name, {host: storedHost(host), project_id: projectId})
+    return name
+  }
+
   private saveSignIn(
     ctx: ResolvedContext,
     hub: HubEndpoint,
@@ -440,7 +460,8 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
       savedAt: new Date(now).toISOString(),
     })
 
-    const defaultProfile = this.rememberHost(ctx)
+    const createdProfile = this.createProfile(ctx, meta.host, projectId)
+    const defaultProfile = createdProfile ? {state: 'not needed' as const} : this.rememberHost(ctx)
     const who = token.displayName ?? token.userName ?? 'an AI service user'
     this.print(
       [
@@ -448,6 +469,7 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
         'Remove it any time in the dashboard: Account → AI service users.',
         `Session saved to ${sessionPath(key)}${projectId ? ` (project ${projectId})` : ' (no project)'}.`,
         ...(credentialVersionOf(token) ? [`Credential version: ${credentialVersionOf(token)} (changes when the password changes; then sign in again).`] : []),
+        ...(createdProfile ? [`Created profile [${createdProfile}]: use it with --profile ${createdProfile}.`] : []),
         ...(defaultProfile.note ? [defaultProfile.note] : []),
       ].join('\n'),
     )
@@ -457,6 +479,7 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
       host: meta.host,
       hub: ctx.hubKey,
       defaultProfile: defaultProfile.state,
+      ...(createdProfile ? {profileCreated: createdProfile} : {}),
       userId: token.userId,
       userName: token.userName,
       displayName: token.displayName,
@@ -492,17 +515,19 @@ export function signInText(start: {signInText?: string; verificationUri: string;
 function hostArgs(ctx: ResolvedContext, flags: {project?: string}): string {
   let args = ''
   if (ctx.hostSource === 'flag/env') args += ` --host ${storedHost(ctx.host)}`
-  else if (ctx.profileName && ctx.profileName !== 'default') args += ` --profile ${ctx.profileName}`
+  // A named profile goes along too, also with --host: a profile this login creates is written by `--wait`.
+  if (ctx.profileName && ctx.profileName !== 'default') args += ` --profile ${ctx.profileName}`
   if (flags.project) args += ` --project ${flags.project}`
   return args
 }
 
 function notApprovedYet(pending: PendingSignIn, ctx: ResolvedContext, flags: {project?: string}): CliError {
-  const link = pending.verificationUriComplete ?? pending.verificationUri
+  // The whole sign-in text again, the full link on its own line (review batch 5, item 18 c): an agent that
+  // lost the first one can show it to the person from any --wait answer.
   return new CliError({
     exit: EXIT.AUTH,
     code: 'AUTHORIZATION_PENDING',
-    message: `Not approved yet. The person must open ${link} and check the code ${pending.userCode}.`,
+    message: `Not approved yet.\n${signInText(pending)}\nCheck that the dashboard shows the code ${pending.userCode}.`,
     hint: `Run \`norbix login --wait${hostArgs(ctx, flags)}\` again. The code expires at ${pending.expiresAt}.`,
     docs: 'norbix login --help',
   })
