@@ -366,6 +366,8 @@ export interface PendingSignIn {
   userCode: string
   verificationUri: string
   verificationUriComplete?: string
+  /** The Hub's "Open this link to sign in:" text, repeated by every not-approved `--wait` answer. */
+  signInText?: string
   /** ISO time the code runs out. */
   expiresAt: string
   /** Seconds between polls (grows on `slow_down`). */

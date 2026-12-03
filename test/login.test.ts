@@ -149,7 +149,7 @@ describe('norbix login (browser sign-in)', () => {
     expect(hits[3].body).toEqual({deviceCode: 'dc-1'})
 
     // The code is shown on its own line; the link too (a browser may not open), and the browser opens it.
-    expect(output).toContain('  Your one-time code:  BCDF-GHJK')
+    expect(output).toContain('Your one-time code: BCDF-GHJK — check that the dashboard shows the same code, then pick the roles the CLI gets.')
     expect(output).toContain('Open this link to sign in:\nhttps://cloud.example.com/device?code=BCDF-GHJK')
     expect(opened).toEqual(['https://cloud.example.com/device?code=BCDF-GHJK'])
     const done = output.at(-1)!.split('\n')
@@ -399,6 +399,26 @@ describe('norbix login (browser sign-in)', () => {
     expect(result.signInText).toBe(text)
   })
 
+  it('a desktop terminal: the full link comes first, the browser opens at once — no ENTER prompt before the polling', async () => {
+    const prompts = await import('@inquirer/prompts')
+    vi.mocked(prompts.input).mockClear()
+    stubNetwork({
+      '/v3/echo': [{body: ECHO}],
+      '/v3/auth/device/start': [{body: START}],
+      '/v3/auth/device/token': [{body: {error: 'authorization_pending'}}, {body: SUCCESS}],
+    })
+    await runLogin()
+
+    expect(prompts.input).not.toHaveBeenCalled()
+    expect(opened).toEqual(['https://cloud.example.com/device?code=BCDF-GHJK'])
+    const lines = output.join('\n').split('\n')
+    const link = lines.indexOf('https://cloud.example.com/device?code=BCDF-GHJK')
+    const code = lines.findIndex((line) => line.includes('BCDF-GHJK') && line.startsWith('Your one-time code'))
+    expect(link).toBeGreaterThan(-1)
+    expect(code).toBeGreaterThan(link)
+    expect(readJson(HUB_SESSION()).bearerToken).toBe('access-1')
+  })
+
   it('a machine without a desktop (or over SSH): no ENTER prompt, no browser, the link is printed and the CLI keeps waiting', async () => {
     machine.desktop = false
     const prompts = await import('@inquirer/prompts')
@@ -544,7 +564,9 @@ describe('agent sign-in in two steps: --no-browser --json, then --wait', () => {
     })
     const error = (await runLogin(['--wait', '--json']).catch((e: unknown) => e)) as CliError
     expect([error.exit, error.code]).toEqual([4, 'AUTHORIZATION_PENDING'])
-    expect(error.message).toContain('https://cloud.example.com/device?code=BCDF-GHJK')
+    // The full link on its own line, every time (review batch 5, item 18 c).
+    expect(error.message.split('\n')).toContain('https://cloud.example.com/device?code=BCDF-GHJK')
+    expect(error.message.split('\n')).toContain('Open this link to sign in:')
     expect(error.hint).toContain('norbix login --wait')
     expect(existsSync(PENDING_P1())).toBe(true)
 
@@ -583,6 +605,36 @@ describe('agent sign-in in two steps: --no-browser --json, then --wait', () => {
     expect([error.exit, error.code]).toEqual([2, 'USAGE_ERROR'])
     expect(error.message).toBe('No browser sign-in is waiting for hub.example.com for project p1.')
     expect(error.hint).toContain('norbix login --no-browser --json')
+  })
+})
+
+describe('norbix login --profile <new name>', () => {
+  it('creates the profile with the host and the project of the sign-in; the existing profiles stay', async () => {
+    stubNetwork({
+      '/v3/echo': [{body: ECHO}],
+      '/v3/auth/device/start': [{body: START}],
+      '/v3/auth/device/token': [{body: SUCCESS}],
+    })
+    const result = (await runLogin(['--profile', 'run-a', '--host', 'hub.example.com', '--project', 'p1'])) as Record<string, unknown>
+
+    expect(result).toMatchObject({status: 'signed-in', profileCreated: 'run-a', projectId: 'p1'})
+    const config = readFileSync(PROFILES_PATH, 'utf8')
+    expect(config).toContain('[run-a]\nhost = hub.example.com\nproject_id = p1')
+    expect(config).toContain('[default]\nhost = hub.example.com\nproject_id = p1')
+    expect(output.join('\n')).toContain('Created profile [run-a]: use it with --profile run-a.')
+    expect(readJson(HUB_SESSION()).bearerToken).toBe('access-1')
+  })
+
+  it('the agent two steps with a new profile: step 1 is not refused, --wait creates it', async () => {
+    interactive = false
+    stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/auth/device/start': [{body: START}]})
+    const started = (await runLogin(['--no-browser', '--json', '--profile', 'run-b', '--host', 'hub.example.com', '--project', 'p1'])) as {next: string}
+    expect(started.next).toContain('--profile run-b')
+    expect(readFileSync(PROFILES_PATH, 'utf8')).not.toContain('[run-b]')
+
+    stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/auth/device/token': [{body: SUCCESS}]})
+    await runLogin(['--wait', '--json', '--profile', 'run-b', '--host', 'hub.example.com', '--project', 'p1'])
+    expect(readFileSync(PROFILES_PATH, 'utf8')).toContain('[run-b]\nhost = hub.example.com\nproject_id = p1')
   })
 })
 

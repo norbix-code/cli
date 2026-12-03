@@ -212,6 +212,7 @@ project_id = ...
 ```sh
 norbix configure                      # writes the [default] profile
 norbix configure --profile finlo      # a named profile
+norbix login --profile run-a          # a new name: the browser sign-in creates [run-a] (host + project)
 norbix db find orders --profile finlo
 ```
 
@@ -280,11 +281,13 @@ and the region is optional.
 `norbix login` signs in through the browser (the OAuth device flow) to the
 host's Hub — `--host`, `--profile`, or hub.norbix.ai:
 
-1. The CLI prints a one-time code (`BCDF-GHJK`) and, after ENTER, opens the
-   Norbix dashboard on the sign-in page. Over SSH (on any system), on a
-   machine without a desktop (a container), or with `--no-browser`, it does
-   not open a browser: open the printed link on any device, and the CLI
-   picks the sign-in up by itself.
+1. The CLI first prints "Open this link to sign in:" with the full link on its
+   own line (the one-time code, `BCDF-GHJK`, is already in it), then the code,
+   and at once opens the Norbix dashboard on the sign-in page — no ENTER to
+   press. Over SSH (on any system), on a machine without a desktop (a
+   container), without a terminal, or with `--no-browser`, it does not open a
+   browser: open the printed link on any device, and the CLI picks the
+   sign-in up by itself.
 2. In the dashboard you check the code, pick the roles the CLI gets — account
    roles and project roles, the same pickers as when an AI tool connects over
    OAuth — and press **Allow**. You can never give more than you have.
@@ -304,7 +307,7 @@ command then exits 4 and asks you to run `norbix login` again.
 | You press **Allow**, but the Hub refuses (e.g. the account email is not verified, the account is blocked or closed) | `Sign-in was refused: <the Hub's message>` (`ACCESS_DENIED`, `context.reason` in `--json`); for an unverified email the hint says: verify it in the dashboard (banner → Resend), then run `norbix login` again | 4 |
 | Nobody approves within 10 minutes | `The sign-in code expired before it was approved.` (`EXPIRED_TOKEN`) | 4 |
 | The Hub refuses the code (already used, unknown, the AI service user deleted) | The Hub's reason is shown (`INVALID_GRANT` / `INVALID_REQUEST`) | 4 |
-| `login --wait` and nobody approved yet | `Not approved yet.` — run it again (`AUTHORIZATION_PENDING`) | 4 |
+| `login --wait` and nobody approved yet | `Not approved yet.`, then "Open this link to sign in:" with the full link on its own line — run it again (`AUTHORIZATION_PENDING`) | 4 |
 | The sign-in was removed or ran out | The stored tokens are cleared (`SESSION_EXPIRED`) | 4 |
 | No terminal, and no `--api-key` / `--no-browser` / `--wait` | Usage error that names `--no-browser` | 2 |
 | The Hub is older than the browser sign-in | Usage error: sign in with `--api-key` | 2 |

@@ -388,6 +388,12 @@ export abstract class BaseCommand extends Command {
   /** Commands that never reach a Norbix server (config, profiles) set this to false: no discovery in `init`. */
   static discoversHost = true
 
+  /**
+   * `norbix login --profile <new>` starts a profile that is not in ~/.norbix/config yet (it is written when
+   * the sign-in is saved); every other command refuses an unknown profile (review batch 5, item 18 a).
+   */
+  static createsProfile = false
+
   /** Discovery answers of this run, by host origin. */
   private hostInfos = new Map<string, {hubKey: string; info: HostInfo; from: string}>()
   /** Deprecation warnings already printed in this run. */
@@ -479,13 +485,17 @@ export abstract class BaseCommand extends Command {
   }
 
   /** Which profile applies: --profile, else [default]. */
-  private selectProfile(flags: GlobalFlags): {prof: Profile; profileName?: string; explicit: boolean} {
+  private selectProfile(flags: GlobalFlags): {prof: Profile; profileName?: string; explicit: boolean; isNew?: boolean} {
     const profiles = readProfiles()
     if (flags.profile) {
+      if (!profiles[flags.profile] && (this.constructor as typeof BaseCommand).createsProfile) {
+        return {prof: {}, profileName: flags.profile, explicit: true, isNew: true}
+      }
+
       if (!profiles[flags.profile]) {
         throw usageError(
           `Profile "${flags.profile}" not found in ~/.norbix/config.`,
-          `Run \`norbix configure --profile ${flags.profile}\` to create it, or \`norbix profiles\` to list existing ones.`,
+          `Run \`norbix login --profile ${flags.profile}\` to create it with a sign-in, or \`norbix profiles\` to list existing ones.`,
           'norbix profiles --help',
         )
       }
@@ -510,12 +520,13 @@ export abstract class BaseCommand extends Command {
     apiOverride?: string
     deprecations: string[]
   } {
-    let {prof, profileName, explicit} = this.selectProfile(flags)
+    let {prof, profileName, explicit, isNew} = this.selectProfile(flags)
     const flagHost = flags.host?.trim() || undefined
 
     if (flagHost) {
       const origin = normalizeHost(flagHost)
-      if (profileName) {
+      // A profile `login` is about to create has no host yet: it takes the one named here.
+      if (profileName && !isNew) {
         const profOrigin = prof.host
           ? normalizeHost(prof.host)
           : prof.hub_url
