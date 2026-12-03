@@ -18,8 +18,11 @@ query string, body); `account projects`, `account usage` and
 | `norbix account profile` | show the organisation's profile | `GET /profile` |
 | `norbix account status` | show the account status | `GET /status` |
 | `norbix account usage` | show the account usage and billing, then a table of workflow months (period, runs, step runs): counted, not billed | `GET /usage-billing` |
+| `norbix account costs` | the Current month costs page: the plan, this month's extra usage, the database clusters (one line per cluster, its databases under it), the add-ons and the regions beyond the plan's; an empty section is left out | `GET /costs/current-month` |
 | `norbix account projects` | list the projects | `GET /projects` |
 | `norbix account regions` | list the regions the account may use — needs no login and no project | `GET /regions` |
+| `norbix account me email-preferences` | your own Norbix e-mail switches (Getting started tips, News and offers) and the e-mails that are always sent | `GET /me/email-preferences` |
+| `norbix account me email-preferences set [--[no-]getting-started-tips] [--[no-]news-and-offers]` | turn your own switches on or off; a switch left out keeps its value | `PUT /me/email-preferences` |
 | `norbix account billing-portal` | get the billing portal link | `POST /stripe/get-portal-url` |
 | `norbix account team [--in-project <id>] [--include-owner] [--page-size <n>] [--after <cursor>] [--before <cursor>]` | list the team members (collaborators) | `GET /collaborators` |
 | `norbix account team member <usr_…>` | one team member: name, email, roles, phone, push devices | `GET /team/member/{memberId}` |

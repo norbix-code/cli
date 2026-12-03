@@ -67,6 +67,9 @@ norbix push device register --user usr_123 --token dGVzdA== --os iOS --model "iP
 `push devices` narrows with `--user`, `--token` (the provider token) and
 `--platform` (`ios`, `android`, `chrome`, `safari`, `expo`); a word outside
 that list is refused rather than answered with an empty list.
+`--integration <int_…>` keeps only the devices that push integration can
+deliver to (its platform and token kind). A test or campaign with a device
+that does not fit is refused with `CM-ERRORS-PUSH-020`.
 
 ```bash
 norbix push devices --platform ios
