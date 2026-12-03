@@ -52,6 +52,13 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "supportsDryRun": true,
   },
   {
+    "args": [],
+    "destructive": false,
+    "flags": [],
+    "id": "account costs",
+    "supportsDryRun": false,
+  },
+  {
     "args": [
       "code",
     ],
@@ -81,6 +88,24 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "flags": [],
     "id": "account me",
     "supportsDryRun": false,
+  },
+  {
+    "args": [],
+    "destructive": false,
+    "flags": [],
+    "id": "account me email-preferences",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [],
+    "destructive": false,
+    "flags": [
+      "dry-run:boolean",
+      "getting-started-tips:boolean",
+      "news-and-offers:boolean",
+    ],
+    "id": "account me email-preferences set",
+    "supportsDryRun": true,
   },
   {
     "args": [
@@ -4857,6 +4882,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "user:string",
       "token:string",
       "platform:option",
+      "integration:string",
     ],
     "id": "push devices",
     "supportsDryRun": false,
