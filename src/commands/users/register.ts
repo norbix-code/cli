@@ -31,12 +31,15 @@ Pick one kind: --email, --phone, --user-name, --guest or --service.
   --service: a service user for scripts and integrations (at least one --role).
     Give it an API key with \`norbix users api-keys issue\`.
   --guest: an anonymous guest login.
+  --marketing-opt-in: the person agreed to news and offers. Leave it out and
+    the person starts with marketing off (not with --service).
 
 The password is never printed, also not by --dry-run. To send an invitation
 email instead, use \`norbix users invite\`.`
 
   static examples = [
     '<%= config.bin %> users register --email alice@example.com --password "$NEW_PASSWORD" --name "Alice Smith"',
+    '<%= config.bin %> users register --email alice@example.com --password "$NEW_PASSWORD" --marketing-opt-in',
     '<%= config.bin %> users register --email ops@example.com --password "$NEW_PASSWORD" --with-permissions --role Admin --tag staff',
     '<%= config.bin %> users register --phone +37060000000 --with-permissions --role Customer',
     '<%= config.bin %> users register --user-name alice --password "$NEW_PASSWORD" --dry-run',
@@ -56,6 +59,10 @@ email instead, use \`norbix users invite\`.`
     role: Flags.string({description: 'Role name or role ID (repeat for several, or a comma list)', multiple: true}),
     tag: Flags.string({description: 'Tag (with --with-permissions or --service; repeat for several)', multiple: true}),
     'skip-default-role': Flags.boolean({description: "Do not add the project's default registration role", default: false}),
+    'marketing-opt-in': Flags.boolean({
+      description: 'The person agreed to news and offers. Leave it out and the person starts with marketing off.',
+      exclusive: ['service'],
+    }),
     ...profileFlags,
   }
 
@@ -100,6 +107,7 @@ email instead, use \`norbix users invite\`.`
       ...(kind === 'phone' ? {phone: flags.phone} : {}),
       ...(roles ? {roles} : {}),
       ...(tags ? {tags} : {}),
+      ...(flags['marketing-opt-in'] ? {marketingOptIn: true} : {}),
     }
 
     const route = REGISTER_ROUTES[admin && kind !== 'service' ? `${kind}+permissions` : kind]

@@ -254,8 +254,35 @@ describe('users (logins)', () => {
     expect(service.body).toEqual({ignoreUserRegistersAsRole: false, userGeneralInfo: {displayName: 'OrdersBot'}, roles: ['Editor']})
   })
 
+  for (const [kind, argv, path] of [
+    ['email', ['--email', 'a@example.com', '--password', 'Secret-123'], 'register/email'],
+    ['user name', ['--user-name', 'alice', '--password', 'Secret-123'], 'register/user-name'],
+    ['phone', ['--phone', '+447700900123'], 'register/phone'],
+  ] as const) {
+    it(`register --${kind.replace(' ', '-')} --marketing-opt-in: POST ${path} with marketingOptIn: true`, async () => {
+      const call = await send(['users', 'register', ...argv, '--marketing-opt-in'])
+      expect(call.method).toBe('POST')
+      expect(call.path).toBe(`${M}/auth/${path}`)
+      expect(call.body).toMatchObject({marketingOptIn: true})
+    })
+
+    it(`register --${kind.replace(' ', '-')} without --marketing-opt-in sends no marketingOptIn`, async () => {
+      const call = await send(['users', 'register', ...argv])
+      expect(call.method).toBe('POST')
+      expect(call.path).toBe(`${M}/auth/${path}`)
+      expect(call.body).not.toHaveProperty('marketingOptIn')
+    })
+  }
+
+  it('register --with-permissions --marketing-opt-in sends it on the admin route too', async () => {
+    const call = await send(['users', 'register', '--email', 'a@example.com', '--password', 'p', '--with-permissions', '--role', 'Admin', '--marketing-opt-in'])
+    expect(call.path).toBe(`${M}/auth/register/email-with-permissions`)
+    expect(call.body).toMatchObject({marketingOptIn: true})
+  })
+
   for (const [what, argv, says] of [
     ['no kind', [], 'Pass one of --email'],
+    ['--marketing-opt-in on a service user', ['--service', '--role', 'Editor', '--marketing-opt-in'], 'cannot also be provided'],
     ['two kinds', ['--email', 'a@example.com', '--guest'], 'cannot also be provided'],
     ['email with no password', ['--email', 'a@example.com'], 'needs --password'],
     ['with-permissions with no role', ['--phone', '+3706', '--with-permissions'], 'needs at least one --role'],

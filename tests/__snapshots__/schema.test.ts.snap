@@ -6331,6 +6331,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "role:string",
       "tag:string",
       "skip-default-role:boolean",
+      "marketing-opt-in:boolean",
       "name:string",
       "first-name:string",
       "last-name:string",
