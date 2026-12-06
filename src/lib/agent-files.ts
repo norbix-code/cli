@@ -10,7 +10,7 @@ export const MARKER_START = '<!-- norbix-cli:start -->'
 export const MARKER_END = '<!-- norbix-cli:end -->'
 
 /** Raise it when the text below changes: `norbix ai init --update` compares it. */
-export const AGENT_FILES_VERSION = 9
+export const AGENT_FILES_VERSION = 10
 const VERSION_LINE = `<!-- norbix-cli:version ${AGENT_FILES_VERSION} -->`
 
 /** The version a file was written with; 0 when it has no version line (older CLI). */
@@ -44,7 +44,7 @@ function buildContract(): string[] {
     '| an app request that needs a server-side rule (who may see what) | Membership roles and policies first; a rule they cannot express runs on your own server: a Norbix SDK with a service user API key, one named endpoint per use case | a Workflow as the app\'s API, one generic "collection + query" endpoint, the service user key inside the app |',
     "| something that reacts to an event (record, user, file, payment) | built-in first: a trigger's own action (send a template, call a webhook, run a marketplace function), or a Workflow that starts on the event and uses built-in steps. A Code function (it runs in your cloud account, Norbix calls it) only for what no built-in action or step does; reuse an existing function before you write one | polling, a function Norbix does not know about, a function that does what a built-in step does |",
     '| a process with steps, waits or approvals | Workflows (shared environments: 60 starts a minute per workflow for all users together; an invoke waits at most 30 seconds) | a workflow run per screen load or button press |',
-    '| payments | Payments | direct Stripe SDK |',
+    "| payments, incl. App Store / Google Play in-app purchases and subscriptions | Payments: Apple In-App and Google In-App integrations (the app puts the user's id on the purchase: StoreKit appAccountToken, Play obfuscatedAccountId), Stripe and 14 more providers, payment orders for a web checkout. A payment trigger changes the buyer's roles (Norbix Membership marketplace function); the app checks the role | direct Stripe SDK, RevenueCat or your own receipt-check server |",
     '| logs and audit | Logs | a separate log store |',
     '',
     'App code uses an official Norbix SDK (TypeScript: `@norbix.ai/ts`), never raw HTTP. The `norbix` CLI sets the project up; it is not an app runtime.',

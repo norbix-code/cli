@@ -227,8 +227,21 @@ describe('the naming rule (review batch 4, D8)', () => {
   })
 
   it('the agent files version went up for it', () => {
-    expect(AGENT_FILES_VERSION).toBe(9)
-    expect(recipeBlock()).toContain('<!-- norbix-cli:version 9 -->')
+    expect(AGENT_FILES_VERSION).toBe(10)
+    expect(recipeBlock()).toContain('<!-- norbix-cli:version 10 -->')
+  })
+})
+
+describe('the payments row (owner 2026-12-06)', () => {
+  // An agent read "payments | Payments" as web checkout only and proposed RevenueCat for a $5/month app
+  // subscription. The same words as the gateway NorbixBuildContract payments row.
+  it('names App Store and Google Play purchases, the user id on the purchase and the role a trigger sets', () => {
+    for (const text of [recipeBlock(), claudeSkill()]) {
+      expect(text).toContain('| payments, incl. App Store / Google Play in-app purchases and subscriptions | Payments: Apple In-App and Google In-App integrations')
+      expect(text).toContain('StoreKit appAccountToken, Play obfuscatedAccountId')
+      expect(text).toContain("A payment trigger changes the buyer's roles (Norbix Membership marketplace function); the app checks the role")
+      expect(text).toContain('| direct Stripe SDK, RevenueCat or your own receipt-check server |')
+    }
   })
 })
 
