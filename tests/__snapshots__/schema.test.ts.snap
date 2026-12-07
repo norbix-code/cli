@@ -3822,6 +3822,17 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "destructive": false,
     "flags": [
       "dry-run:boolean",
+      "on:boolean",
+      "off:boolean",
+    ],
+    "id": "membership settings sign-in-code set",
+    "supportsDryRun": true,
+  },
+  {
+    "args": [],
+    "destructive": false,
+    "flags": [
+      "dry-run:boolean",
       "template:string",
       "off:boolean",
       "bindings:string",
