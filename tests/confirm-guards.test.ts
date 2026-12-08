@@ -94,14 +94,24 @@ describe('the rule for a resolved SDK method', () => {
       }
     }
 
+    // sdk-ts 4.80–4.88 added more of the same kind (cookie sessions for social
+    // sign-in, sign-in with a provider ID token, the nonce for it).
     expect(missing.sort()).toEqual([
+      'api.auth.beginSocialSignIn',
       'api.auth.browserSignIn',
       'api.auth.completeSocialSignIn',
+      'api.auth.completeSocialSignInFromUrl',
+      'api.auth.completeSocialSignInToBrowserSession',
+      'api.auth.createNonce',
       'api.auth.exchangeSocialCode',
+      'api.auth.exchangeSocialCodeForBrowserSession',
+      'api.auth.exchangeSocialCodeForSession',
       'api.auth.readSocialReturn',
       'api.auth.redirectToSocialSignIn',
       'api.auth.sessionSignInBody',
       'api.auth.signIn',
+      'api.auth.signInWithIdToken',
+      'api.auth.signInWithIdTokenForSession',
       'api.auth.signOut',
       'api.auth.socialSignInUrl',
       'api.logs.write',
