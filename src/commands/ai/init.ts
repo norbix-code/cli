@@ -109,7 +109,15 @@ CLI; --from-hub reads the Hub's own (GET /v3/account/ai/skills, no sign-in).`
 
   /** The Hub's pack; refused (exit 7) when the Hub has none or answers a broken one — never a silent fallback. */
   private async hubPack(flags: Record<string, unknown>): Promise<SkillPack> {
-    const {hubUrl} = this.resolveContext(flags as Parameters<typeof this.resolveContext>[0])
+    const global = flags as Parameters<typeof this.resolveContext>[0]
+    // ai init skips discovery (it works offline); --from-hub needs the Hub behind --host / the profile.
+    try {
+      await this.prepareHost(global)
+    } catch {
+      // Unreachable host: the fetch below fails and says so.
+    }
+
+    const {hubUrl} = this.resolveContext(global)
     const pack = await fetchSkillPack(hubUrl)
     if (pack) return pack
     throw new CliError({
