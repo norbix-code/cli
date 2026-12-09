@@ -52,7 +52,19 @@ Database is always on: the gateway has no route to turn it on or off.
 | `norbix db aggregates test <collection> --pipeline <json> [--tokens <json>]` | try a pipeline before saving it; nothing is saved | `POST /aggregates/test` |
 | `norbix db aggregates save --schema <id> [--id <id>] [--name <name>] [--description <text> \| --clear-description] [--pipeline <json>]` | create a saved aggregate, or change one (`--id`): the gateway replaces name, description and pipeline together, so the command reads the aggregate first | `POST /aggregates` |
 | `norbix db aggregates delete <id> --schema <id> [--yes]` | delete a saved aggregate; code that runs it by id stops working | `DELETE /aggregates/{Id}` |
+| `norbix db export <collection> [--format csv\|json] [--filter <json>] [--contact-id <ct_…>] [--out <file>] [--no-wait] [--timeout <s>]` | export the list to a CSV or JSON file: starts the run, shows progress on stderr, downloads the file to `--out` (default `./<collection>-<exportId>.<ext>`); `--no-wait` prints the id | `POST /collections/{collectionName}/exports`, then `GET …/exports/{id}` |
+| `norbix db exports <collection> [--page-size <n>] [--after <id>]` | list the export runs, newest first | `GET /collections/{collectionName}/exports` |
+| `norbix db exports get <collection> <id>` | one run; a Completed run has a fresh download link (15 minutes) | `GET /collections/{collectionName}/exports/{id}` |
+| `norbix db exports delete <collection> <id> [--yes]` | delete a finished run and its file | `DELETE /collections/{collectionName}/exports/{id}` |
 | `norbix db change-owner <collection> <id> --user <userId>` | hand a record to another user | `PUT /collections/{collectionName}/{id}/responsibility` |
+
+An export writes the file into the project's Files
+(`exports/<schemaId>/<exportId>_<collection>.<ext>`), so the Files module must be
+on with a default Files integration. CSV is UTF-8 with BOM: `_id`, the schema's
+fields, then `_meta.createdOn`, `_meta.modifiedOn`, `_meta.responsibleUserId`;
+objects and lists are JSON in the cell. JSON is one array of records. With only
+`database:readOwn` you get your own records. A Failed run exits 8 with its
+reason. The download link is a plain link: the CLI sends no token with it.
 
 The record's owner (responsible user) decides who may read or change it under
 "own" permissions. `change-owner` is the only way to move a record to another

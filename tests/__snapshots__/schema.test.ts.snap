@@ -1622,6 +1622,64 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     ],
     "destructive": false,
     "flags": [
+      "dry-run:boolean",
+      "format:option",
+      "filter:string",
+      "contact-id:string",
+      "database-integration:string",
+      "out:string",
+      "wait:boolean",
+      "timeout:string",
+    ],
+    "id": "db export",
+    "supportsDryRun": true,
+  },
+  {
+    "args": [
+      "collection",
+    ],
+    "destructive": false,
+    "flags": [
+      "database-integration:string",
+      "page-size:string",
+      "after:string",
+      "before:string",
+    ],
+    "id": "db exports",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [
+      "collection",
+      "id",
+    ],
+    "destructive": true,
+    "flags": [
+      "yes:boolean",
+      "dry-run:boolean",
+      "database-integration:string",
+    ],
+    "id": "db exports delete",
+    "supportsDryRun": true,
+  },
+  {
+    "args": [
+      "collection",
+      "id",
+    ],
+    "destructive": false,
+    "flags": [
+      "database-integration:string",
+    ],
+    "id": "db exports get",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [
+      "collection",
+    ],
+    "destructive": false,
+    "flags": [
       "filter:string",
       "page-size:string",
       "after:string",
