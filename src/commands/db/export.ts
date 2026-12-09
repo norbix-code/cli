@@ -1,4 +1,3 @@
-import {rmSync} from 'node:fs'
 import {resolve} from 'node:path'
 
 import {Args, Flags} from '@oclif/core'
@@ -56,17 +55,12 @@ imports back with "db import".`
       return pageOf(flags.own ? await client.api.database.findOwn(request) : await client.api.database.find(request))
     }
 
-    try {
-      const result = await exportRecords(fetchPage, path, format, (n) => {
-        if (!this.jsonEnabled()) process.stderr.write(`\r${n} records…`)
-      })
-      if (!this.jsonEnabled()) process.stderr.write('\n')
-      this.print(`${result.records} records written to ${result.path}`)
-      return result
-    } catch (error) {
-      // A refused first page (no read right, unknown collection) leaves no half file.
-      rmSync(path, {force: true})
-      throw error
-    }
+    // A refused page (no read right, unknown collection) leaves no half file: exportRecords removes it.
+    const result = await exportRecords(fetchPage, path, format, (n) => {
+      if (!this.jsonEnabled()) process.stderr.write(`\r${n} records…`)
+    })
+    if (!this.jsonEnabled()) process.stderr.write('\n')
+    this.print(`${result.records} records written to ${result.path}`)
+    return result
   }
 }

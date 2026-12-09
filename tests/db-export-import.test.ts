@@ -96,7 +96,7 @@ describe('db export', () => {
       ['/v3/database/collections/orders', 'cursor-1', '{"paid":true}', 'true'],
     ])
     expect(readFileSync(out, 'utf8')).toBe(
-      '﻿_id,title,total,paid,lines,note,_meta.createdOn,_meta.modifiedOn,_meta.responsibleUserId\r\n' +
+      '\uFEFF_id,title,total,paid,lines,note,_meta.createdOn,_meta.modifiedOn,_meta.responsibleUserId\r\n' +
         '65f000000000000000000003,"Order, ""big""",12.5,true,"[{""sku"":""a"",""qty"":2}]",,2026-12-01T10:00:00.000Z,,u1\r\n' +
         '65f000000000000000000002,Zoë Ångström,3,false,,,2026-12-01T09:00:00.000Z,,\r\n' +
         '65f000000000000000000001,Third,1,false,,only here,,,\r\n',
@@ -124,7 +124,7 @@ describe('db import', () => {
     const file = join(dir, 'in.csv')
     writeFileSync(
       file,
-      '﻿_id,title,total,paid,lines,_meta.createdOn\r\n' +
+      '\uFEFF_id,title,total,paid,lines,_meta.createdOn\r\n' +
         '65f000000000000000000009,"Order, ""big""",12.5,true,"[{""sku"":""a""}]",2026-12-01\r\n' +
         ',Plain,3,no,,\r\n' +
         ',Third,1,false,,\r\n',
@@ -186,7 +186,7 @@ describe('records-io', () => {
         }),
       ),
     )
-    expect(files).toEqual({csv: '﻿_id\r\n', json: '[]\n', jsonl: ''})
+    expect(files).toEqual({csv: '\uFEFF_id\r\n', json: '[]\n', jsonl: ''})
   })
 
   it('CSV made by export reads back to the same records (minus _meta)', async () => {
@@ -197,6 +197,25 @@ describe('records-io', () => {
       records: PAGE_1.map(({_meta: _m, ...rest}) => rest),
       problems: [],
     })
+  })
+
+  it('a refused page leaves no file and no scratch stream open, in every format', async () => {
+    const left: Record<string, boolean> = {}
+    for (const f of ['csv', 'json', 'jsonl'] as const) {
+      const path = join(dir, `refused-lib.${f}`)
+      let calls = 0
+      await expect(
+        exportRecords(async () => {
+          calls++
+          if (calls === 2) throw new Error('refused')
+          return {items: [{a: 1}], hasMore: true, startingAfter: 'c1'}
+        }, path, f),
+      ).rejects.toThrow('refused')
+      // Give a late file open a moment: it must not bring the file back.
+      await new Promise((r) => setTimeout(r, 50))
+      left[f] = existsSync(path)
+    }
+    expect(left).toEqual({csv: false, json: false, jsonl: false})
   })
 
   it('parseCsv keeps quoted commas, quotes and line breaks', () => {

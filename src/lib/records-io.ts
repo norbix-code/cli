@@ -64,6 +64,20 @@ export async function* pages(fetchPage: FetchPage): AsyncGenerator<RecordPage> {
   }
 }
 
+/**
+ * The pages, with the first one already read: a refused first page (no read
+ * right, unknown collection) throws here, before any file is created.
+ */
+async function firstThenRest(fetchPage: FetchPage): Promise<AsyncGenerator<RecordPage>> {
+  const it = pages(fetchPage)
+  const first = await it.next()
+  return (async function* () {
+    if (first.done) return
+    yield first.value
+    yield* it
+  })()
+}
+
 export interface ExportResult {
   path: string
   format: RecordFormat
@@ -85,21 +99,29 @@ export async function exportRecords(
   format: RecordFormat,
   onProgress?: (records: number) => void,
 ): Promise<ExportResult> {
+  const all = await firstThenRest(fetchPage)
   if (format !== 'csv') {
     const out = createWriteStream(path, {encoding: 'utf8'})
-    let records = 0
-    if (format === 'json') out.write('[')
-    for await (const page of pages(fetchPage)) {
-      for (const record of page.items) {
-        if (format === 'json') out.write((records === 0 ? '\n' : ',\n') + JSON.stringify(record))
-        else out.write(JSON.stringify(record) + '\n')
-        records++
+    try {
+      let records = 0
+      if (format === 'json') out.write('[')
+      for await (const page of all) {
+        for (const record of page.items) {
+          if (format === 'json') out.write((records === 0 ? '\n' : ',\n') + JSON.stringify(record))
+          else out.write(JSON.stringify(record) + '\n')
+          records++
+        }
+        onProgress?.(records)
       }
-      onProgress?.(records)
+      if (format === 'json') out.write(records === 0 ? ']\n' : '\n]\n')
+      await closeStream(out)
+      return {path, format, records}
+    } catch (error) {
+      // A refused page (no read right, unknown collection) leaves no half file.
+      await abortStream(out)
+      rmSync(path, {force: true})
+      throw error
     }
-    if (format === 'json') out.write(records === 0 ? ']\n' : '\n]\n')
-    await closeStream(out)
-    return {path, format, records}
   }
 
   const scratch = mkdtempSync(join(tmpdir(), 'norbix-export-'))
@@ -109,30 +131,42 @@ export async function exportRecords(
     let hasMeta = false
     let records = 0
     const tmp = createWriteStream(lines, {encoding: 'utf8'})
-    for await (const page of pages(fetchPage)) {
-      for (const record of page.items) {
-        for (const key of Object.keys(record)) {
-          if (key === '_meta') hasMeta = true
-          else if (key !== '_id') keys.add(key)
+    try {
+      for await (const page of all) {
+        for (const record of page.items) {
+          for (const key of Object.keys(record)) {
+            if (key === '_meta') hasMeta = true
+            else if (key !== '_id') keys.add(key)
+          }
+          tmp.write(JSON.stringify(record) + '\n')
+          records++
         }
-        tmp.write(JSON.stringify(record) + '\n')
-        records++
+        onProgress?.(records)
       }
-      onProgress?.(records)
+      await closeStream(tmp)
+    } catch (error) {
+      // Close the scratch file before its folder is removed (finally below).
+      await abortStream(tmp)
+      throw error
     }
-    await closeStream(tmp)
 
     const columns = ['_id', ...keys, ...(hasMeta ? META_COLUMNS : [])]
     // A byte-order mark so spreadsheet apps read every language right.
     const out = createWriteStream(path, {encoding: 'utf8'})
-    out.write('﻿' + columns.map(csvQuote).join(',') + '\r\n')
-    const reader = createInterface({input: createReadStream(lines, {encoding: 'utf8'}), crlfDelay: Infinity})
-    for await (const line of reader) {
-      if (!line) continue
-      const record = JSON.parse(line) as JsonRecord
-      out.write(columns.map((c) => csvCell(valueAt(record, c))).join(',') + '\r\n')
+    try {
+      out.write('\uFEFF' + columns.map(csvQuote).join(',') + '\r\n')
+      const reader = createInterface({input: createReadStream(lines, {encoding: 'utf8'}), crlfDelay: Infinity})
+      for await (const line of reader) {
+        if (!line) continue
+        const record = JSON.parse(line) as JsonRecord
+        out.write(columns.map((c) => csvCell(valueAt(record, c))).join(',') + '\r\n')
+      }
+      await closeStream(out)
+    } catch (error) {
+      await abortStream(out)
+      rmSync(path, {force: true})
+      throw error
     }
-    await closeStream(out)
     return {path, format, records, columns}
   } finally {
     rmSync(scratch, {recursive: true, force: true})
@@ -164,7 +198,7 @@ export function parseCsv(text: string): string[][] {
   let row: string[] = []
   let cell = ''
   let quoted = false
-  const src = text.replace(/^﻿/, '')
+  const src = text.replace(/^\uFEFF/, '')
   for (let i = 0; i < src.length; i++) {
     const c = src[i]
     if (quoted) {
@@ -271,7 +305,7 @@ export async function readRecords(path: string, format: RecordFormat, types: Fie
   const problems: ParsedRecords['problems'] = []
 
   if (format === 'json') {
-    const parsed = JSON.parse(text.replace(/^﻿/, '')) as unknown
+    const parsed = JSON.parse(text.replace(/^\uFEFF/, '')) as unknown
     if (!Array.isArray(parsed)) throw new Error('The JSON file must hold one array of records.')
     const records: JsonRecord[] = []
     parsed.forEach((item, i) => {
@@ -283,7 +317,7 @@ export async function readRecords(path: string, format: RecordFormat, types: Fie
 
   if (format === 'jsonl') {
     const records: JsonRecord[] = []
-    text.replace(/^﻿/, '').split(/\r?\n/).forEach((line, i) => {
+    text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((line, i) => {
       if (!line.trim()) return
       try {
         const item = JSON.parse(line) as unknown
@@ -327,6 +361,15 @@ export function batches<T>(items: T[], size: number): T[][] {
   const out: T[][] = []
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
   return out
+}
+
+/** Stops a stream and waits until its file is closed, so the file can be removed after it. */
+function abortStream(stream: NodeJS.WritableStream & {destroy: () => void; closed?: boolean; once: (e: string, f: () => void) => unknown}): Promise<void> {
+  if (stream.closed) return Promise.resolve()
+  return new Promise((resolve) => {
+    stream.once('close', () => resolve())
+    stream.destroy()
+  })
 }
 
 function closeStream(stream: NodeJS.WritableStream & {once: (e: string, f: (err?: Error) => void) => unknown}): Promise<void> {
