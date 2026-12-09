@@ -47,7 +47,10 @@ beforeEach(() => {
       query: url.searchParams,
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined,
     })
-    return new Response('{}', {status: 200, headers: {'Content-Type': 'application/json'}})
+    // The integration test answers its step like the gateway does; `{}` would
+    // read as "no steps, nothing proven" and fail the command.
+    const body = url.pathname.endsWith(`${P}/integrations/test`) ? TEST_PASSED : '{}'
+    return new Response(body, {status: 200, headers: {'Content-Type': 'application/json'}})
   }) as typeof globalThis.fetch
 })
 
@@ -56,6 +59,12 @@ afterEach(() => {
 })
 
 const globalArgs = ['--project', 'test-project', '--api-key', 'test-api-key', '--region', 'nb-eu-germany']
+
+const TEST_PASSED = JSON.stringify({
+  items: [{operation: 'SendEmail', result: 'OK', detail: 'The provider accepted the message.'}],
+  campaignId: 'cmp_1',
+  responseStatus: {isSuccess: true},
+})
 
 const P = '/v3/notifications/email'
 

@@ -35,7 +35,7 @@ first two, for scripts that treat every module alike.
 | `norbix email integration disable <id>` | turn it off | `PUT /integrations/{Id}/disable` |
 | `norbix email integration default <id>` | make it the project default | `PUT /integrations/{Id}/default` |
 | `norbix email integration delete <id> [--yes]` | delete it | `DELETE /integrations/{Id}` |
-| `norbix email integration test --integration <id> --to <address>` | send a test e-mail | `POST /integrations/test` |
+| `norbix email integration test --integration <id> --to <address>` | send a test e-mail as a one-message campaign; prints the outcome (`OK` with the provider's message id, `FAILED` with its error, or `PROCESSING` = still being sent, not a pass), the campaign id and `norbix email notifications <campaignId>` to read the message; exits 0 only on a pass (`--json`: `status` passed / failed / processing) | `POST /integrations/test` |
 | `norbix email integration confirm-delivery <id>` | confirm the test e-mail reached a person | `POST /integrations/confirm-human-delivery` |
 | `norbix email integration domain-health <id>` | check SPF / DKIM / DMARC of the sending domain (read only) | `POST /integrations/domain-health` |
 
