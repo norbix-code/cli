@@ -5,17 +5,23 @@
  *
  * No oclif import.
  */
+import {areaSkills, bundledSkillPack, type SkillPack} from './skill-pack.js'
 
 export const MARKER_START = '<!-- norbix-cli:start -->'
 export const MARKER_END = '<!-- norbix-cli:end -->'
 
 /** Raise it when the text below changes: `norbix ai init --update` compares it. */
-export const AGENT_FILES_VERSION = 10
+export const AGENT_FILES_VERSION = 11
 const VERSION_LINE = `<!-- norbix-cli:version ${AGENT_FILES_VERSION} -->`
 
 /** The version a file was written with; 0 when it has no version line (older CLI). */
 export function versionOf(content: string): number {
   return Number(/<!-- norbix-cli:version (\d+) -->/.exec(content)?.[1] ?? 0)
+}
+
+/** The skill pack version the Claude skill was written with; '' when it has none (older CLI). */
+export function packVersionOf(content: string): string {
+  return /<!-- norbix-cli:pack (\S+) -->/.exec(content)?.[1] ?? ''
 }
 
 export type Target = 'claude' | 'agents' | 'cursor'
@@ -134,8 +140,22 @@ export function recipeBlock(): string {
   ].join('\n')
 }
 
+/** The part of the Claude skill that points at the area skills of the pack, and how to run what they name. */
+export function skillsSection(pack: SkillPack): string[] {
+  return [
+    '## The other Norbix skills',
+    '',
+    'These skills sit next to this one (`.claude/skills/<name>/`). Read the one for the area before you start there:',
+    '',
+    ...areaSkills(pack).map((s) => `- \`${s.name}\` — ${s.description}`),
+    '',
+    'They are the same skills the Norbix MCP server serves, so they name Norbix AI tools in snake_case (`get_ai_context`, `validate_schema`, `apply_database_schema_bundle` …). From the shell, run one with `norbix ai tool call <name> --args \'<json>\' --json` (see the tools with `norbix ai tools --json`): it asks before it runs, so show the user what it will do and add `--yes` only after they agree. Where a named CLI command does the same, prefer the command (`--dry-run` first). "The resource norbix://ai/context" is `norbix ai context --write` here.',
+    '',
+  ]
+}
+
 /** Claude Code skill: frontmatter + the same rules as steps. */
-export function claudeSkill(): string {
+export function claudeSkill(pack: SkillPack = bundledSkillPack()): string {
   return [
     '---',
     'name: norbix',
@@ -143,9 +163,11 @@ export function claudeSkill(): string {
     '---',
     '',
     VERSION_LINE,
+    `<!-- norbix-cli:pack ${pack.version} -->`,
     '',
     ...buildContract(),
     ...buildChecklist(),
+    ...skillsSection(pack),
     '# Norbix via the CLI',
     '',
     'Use the `norbix` command for everything on the Norbix backend. It is built for agents: one JSON document per call with `--json`, documented exit codes, `--dry-run` on every change, nothing destructive without `--yes`.',
@@ -205,11 +227,18 @@ export function targetFile(target: Target): string {
 }
 
 /** Files one target needs, given what is already on disk. */
-export function planTarget(target: Target, exists: (path: string) => boolean, read: (path: string) => string, force: boolean): PlannedFile[] {
+export function planTarget(
+  target: Target,
+  exists: (path: string) => boolean,
+  read: (path: string) => string,
+  force: boolean,
+  pack: SkillPack = bundledSkillPack(),
+): PlannedFile[] {
   switch (target) {
     case 'claude':
       return [
-        fileOrReplace('.claude/skills/norbix/SKILL.md', claudeSkill(), exists, force),
+        fileOrReplace('.claude/skills/norbix/SKILL.md', claudeSkill(pack), exists, force),
+        ...areaSkills(pack).flatMap((s) => s.files.map((f) => fileOrReplace(`.claude/skills/${s.name}/${f.path}`, f.text, exists, force))),
         blockIn('CLAUDE.md', exists, read, force),
       ]
     case 'agents':
