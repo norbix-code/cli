@@ -4,11 +4,16 @@ import {join} from 'node:path'
 
 import {beforeEach, describe, expect, it} from 'vitest'
 
-import {AGENT_FILES_VERSION, claudeSkill, recipeBlock} from '../src/lib/agent-files.js'
+import {AGENT_FILES_VERSION, claudeSkill, packVersionOf, recipeBlock} from '../src/lib/agent-files.js'
+import {areaSkills, bundledSkillPack} from '../src/lib/skill-pack.js'
 import {seedDefaultHost} from '../test/seed.js'
 import {cli, makeHome, parseSingleJson} from './_cli.js'
 
 const home = makeHome(1)
+
+/** The area skills of the pack, as `ai init` writes them next to the norbix skill. */
+const AREA_FILES = areaSkills(bundledSkillPack()).flatMap((sk) => sk.files.map((f) => `.claude/skills/${sk.name}/${f.path}`))
+const CLAUDE_FILES = ['.claude/skills/norbix/SKILL.md', ...AREA_FILES, 'CLAUDE.md']
 let project: string
 
 beforeEach(() => {
@@ -28,7 +33,7 @@ describe('norbix ai init', () => {
     expect(r.code).toBe(0)
     const doc = parseSingleJson(r.stdout) as Report
     expect(doc.dryRun).toBe(true)
-    expect(doc.request?.files.map((f) => `${f.action} ${f.path}`)).toEqual(['create .claude/skills/norbix/SKILL.md', 'create CLAUDE.md'])
+    expect(doc.request?.files.map((f) => `${f.action} ${f.path}`)).toEqual(CLAUDE_FILES.map((f) => `create ${f}`))
     expect(existsSync(join(project, '.claude'))).toBe(false)
     expect(existsSync(join(project, 'CLAUDE.md'))).toBe(false)
   })
@@ -36,7 +41,7 @@ describe('norbix ai init', () => {
   it('writes the skill and the CLAUDE.md block, then refuses a second run without --force', async () => {
     const first = await cli(home, ['ai', 'init', '--dir', project, '--json'])
     expect(first.code).toBe(0)
-    expect((parseSingleJson(first.stdout) as Report).files?.map((f) => f.path)).toEqual(['.claude/skills/norbix/SKILL.md', 'CLAUDE.md'])
+    expect((parseSingleJson(first.stdout) as Report).files?.map((f) => f.path)).toEqual(CLAUDE_FILES)
 
     const skill = readFileSync(join(project, '.claude/skills/norbix/SKILL.md'), 'utf8')
     expect(skill).toMatch(/^---\nname: norbix\ndescription: Use before you design a feature or pick a library/)
@@ -82,8 +87,7 @@ describe('norbix ai init', () => {
     const r = await cli(home, ['ai', 'init', '--target', 'all', '--dir', project, '--json'])
     expect(r.code).toBe(0)
     expect((parseSingleJson(r.stdout) as Report).files?.map((f) => f.path)).toEqual([
-      '.claude/skills/norbix/SKILL.md',
-      'CLAUDE.md',
+      ...CLAUDE_FILES,
       'AGENTS.md',
       '.cursor/rules/norbix.mdc',
     ])
@@ -132,7 +136,8 @@ describe('norbix ai init', () => {
     // 2026-11-24: one more checklist line (workflow steps: built-in first, then an existing function).
     // Review batch 4: one more build-contract line (the naming rule).
     // 2026-12-02 (sup_5mQE): one more checklist line (social sign-in: start on the project host, native = system browser + mode + PKCE).
-    expect(skill.split('\n').length).toBeLessThanOrEqual(109)
+    // MCP phase 6: the pack version line and the list of the eight area skills with how to run what they name (~14 lines).
+    expect(skill.split('\n').length).toBeLessThanOrEqual(125)
     expect(skill).toContain('Social sign-in (Google, Apple, …): the button opens `auth.socialSignIn[].startUrl`')
     expect(skill).toContain('Workflow steps: built-in first, then an existing function, then your own.')
     expect(skill).toContain('a function that does what a built-in step does')
@@ -164,7 +169,7 @@ describe('norbix ai init', () => {
 
     const r = await cli(home, ['ai', 'init', '--update', '--dir', project, '--json'])
     expect(r.code).toBe(0)
-    expect((parseSingleJson(r.stdout) as Report).files?.map((f) => f.path)).toEqual(['.claude/skills/norbix/SKILL.md', 'CLAUDE.md'])
+    expect((parseSingleJson(r.stdout) as Report).files?.map((f) => f.path)).toEqual(CLAUDE_FILES)
     const after = readFileSync(join(project, 'CLAUDE.md'), 'utf8')
     expect(after.startsWith('# Mine\n')).toBe(true)
     expect(after).toContain('## Build on Norbix')
@@ -226,9 +231,13 @@ describe('the naming rule (review batch 4, D8)', () => {
     }
   })
 
-  it('the agent files version went up for it', () => {
-    expect(AGENT_FILES_VERSION).toBe(10)
-    expect(recipeBlock()).toContain('<!-- norbix-cli:version 10 -->')
+  it('the agent files version went up for it (and again for the skill pack, MCP phase 6)', () => {
+    expect(AGENT_FILES_VERSION).toBe(11)
+    expect(recipeBlock()).toContain('<!-- norbix-cli:version 11 -->')
+  })
+
+  it('the build contract naming rule is the skill pack rule, word for word', () => {
+    expect(bundledSkillPack().namingRule).toBe(NAMING_RULE)
   })
 })
 
@@ -242,6 +251,39 @@ describe('the payments row (owner 2026-12-06)', () => {
       expect(text).toContain("A payment trigger changes the buyer's roles (Norbix Membership marketplace function); the app checks the role")
       expect(text).toContain('| direct Stripe SDK, RevenueCat or your own receipt-check server |')
     }
+  })
+})
+
+describe('the skill pack (MCP phase 6)', () => {
+  it('writes the area skills byte for byte, lists them in the norbix skill, and stamps the pack version', async () => {
+    const r = await cli(home, ['ai', 'init', '--dir', project, '--json'])
+    expect(r.code).toBe(0)
+    expect((parseSingleJson(r.stdout) as {skillPack: string}).skillPack).toBe(bundledSkillPack().version)
+    const differ = areaSkills(bundledSkillPack()).flatMap((sk) =>
+      sk.files.filter((f) => readFileSync(join(project, `.claude/skills/${sk.name}/${f.path}`), 'utf8') !== f.text).map((f) => f.uri),
+    )
+    expect(differ).toEqual([])
+    const skill = readFileSync(join(project, '.claude/skills/norbix/SKILL.md'), 'utf8')
+    expect(packVersionOf(skill)).toBe(bundledSkillPack().version)
+    for (const sk of areaSkills(bundledSkillPack())) expect(skill).toContain(`- \`${sk.name}\` — `)
+    expect(skill).toContain('norbix ai tool call <name>')
+    expect(existsSync(join(project, '.claude/skills/norbix/references'))).toBe(false)
+  })
+
+  it('--update rewrites the skills when only the pack changed', async () => {
+    await cli(home, ['ai', 'init', '--dir', project])
+    const path = join(project, '.claude/skills/norbix/SKILL.md')
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/<!-- norbix-cli:pack \S+ -->/, '<!-- norbix-cli:pack sha256:old -->'))
+    const r = await cli(home, ['ai', 'init', '--update', '--dir', project, '--json'])
+    expect((parseSingleJson(r.stdout) as Report).files?.map((f) => f.path)).toEqual(CLAUDE_FILES)
+    expect(packVersionOf(readFileSync(path, 'utf8'))).toBe(bundledSkillPack().version)
+  })
+
+  it('--from-hub refuses with exit 7 when the Hub serves no pack, and writes nothing', async () => {
+    const r = await cli(home, ['ai', 'init', '--from-hub', '--host', 'http://127.0.0.1:9', '--dir', project, '--json'])
+    expect(r.code).toBe(7)
+    expect((parseSingleJson(r.stdout) as {error: {code: string}}).error.code).toBe('SKILL_PACK_UNAVAILABLE')
+    expect(existsSync(join(project, 'CLAUDE.md'))).toBe(false)
   })
 })
 

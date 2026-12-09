@@ -208,7 +208,8 @@ cd my-project
 norbix ai init                 # Claude Code skill + CLAUDE.md block
 norbix ai init --target all    # also AGENTS.md and a Cursor rule
 norbix ai init --dry-run       # see what it would write
-norbix ai init --update        # bring the files already here to this CLI's version
+norbix ai init --update        # bring the files already here to this CLI's version (and skill pack)
+norbix ai init --from-hub      # the Norbix skills from your Hub instead of this CLI's copy
 norbix ai check                # find what was added beside Norbix; exits 6 when something is left
 ```
 

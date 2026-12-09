@@ -471,7 +471,16 @@ server needed: one JSON document per call (`--json`), documented exit codes
 norbix ai init                 # writes .claude/skills/norbix/SKILL.md + a CLAUDE.md block
 norbix ai init --target all    # also AGENTS.md (Codex, OpenCode) and a Cursor rule
 norbix ai init --update        # bring the files already here to this CLI's version
+norbix ai init --from-hub      # the skills from your Hub instead of this CLI's copy
 ```
+
+Next to the `norbix` skill, `ai init` writes the eight Norbix area skills
+(`norbix-schema-design`, `norbix-email-templates`, `norbix-sms-push`,
+`norbix-campaigns`, `norbix-workflows`, `norbix-membership`,
+`norbix-integrations`, `norbix-project-setup`) — the same files the Norbix MCP
+server serves. They name Norbix AI tools; from the shell the agent runs them
+with `norbix ai tool call <name> --args '<json>'`. `--update` rewrites them
+when this CLI carries a newer skill pack.
 
 The agent rebuilds what it knows about your projects from one summary —
 every project you may work on, with its environments, regions, enabled
