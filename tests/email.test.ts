@@ -38,7 +38,7 @@ import EmailTemplateAttach from '../src/commands/email/template/attach.js'
 import EmailTemplateRender from '../src/commands/email/template/render.js'
 import EmailTemplateTokens from '../src/commands/email/template/tokens.js'
 import EmailValidationTest from '../src/commands/email/validation/test.js'
-import {runCommand} from './_helpers.js'
+import {recordingNotifications, runCommand, type RecordedCall} from './_helpers.js'
 
 const ID = '66b2f0a1'
 const BATCH = 'b7c3'
@@ -106,7 +106,10 @@ describe('email integrations', () => {
   })
 
   it('test sends the integration id and the address', async () => {
-    const {calls} = await runCommand(EmailIntegrationTest, ['--integration', ID, '--to', 'dev@example.com'])
+    const calls: RecordedCall[] = []
+    await runCommand(EmailIntegrationTest, ['--integration', ID, '--to', 'dev@example.com'], {
+      notifications: recordingNotifications(calls, answer('OK', 'The provider accepted the message.')),
+    })
     expect(calls).toEqual([{method: 'testEmailIntegration', request: {integrationId: ID, to: 'dev@example.com'}}])
   })
 
@@ -114,6 +117,83 @@ describe('email integrations', () => {
     await expect(runCommand(EmailIntegrationTest, ['--integration', ID])).rejects.toThrow(/Missing required flag to/)
   })
 })
+
+describe('email integration test — the campaign of the test', () => {
+  const CAMPAIGN = 'cmp_7f3a'
+  const argv = ['--integration', ID, '--to', 'dev@example.com']
+
+  afterEach(() => {
+    process.exitCode = undefined
+  })
+
+  const run = (body: unknown, extra: string[] = []) =>
+    runCommand(EmailIntegrationTest, [...argv, ...extra], {notifications: recordingNotifications([], body)})
+
+  it('a passed test prints the outcome, the provider id, the campaign and how to read it', async () => {
+    const {output} = await run(answer('OK', 'The provider accepted the message. Provider message id: 0100-abc', CAMPAIGN))
+    expect(output).toEqual([
+      'SendEmail  OK',
+      '           The provider accepted the message. Provider message id: 0100-abc',
+      '',
+      `Campaign: ${CAMPAIGN}`,
+      `Read its messages: norbix email notifications ${CAMPAIGN}`,
+      `The campaign itself: norbix email campaign ${CAMPAIGN}`,
+      '',
+      'The test passed.',
+    ])
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('a Sandbox pass shows that nothing is sent', async () => {
+    const sandbox = 'The Sandbox accepted the message. The Sandbox never sends a real email, so nothing will arrive in an inbox.'
+    const {output} = await run(answer('OK', sandbox, CAMPAIGN))
+    expect(output[1]).toBe(`           ${sandbox}`)
+    expect(output.at(-1)).toBe('The test passed.')
+  })
+
+  it('PROCESSING is "still being sent", not a pass: no error line, exit 2', async () => {
+    const {output} = await run(answer('PROCESSING', 'The message is still being sent.', CAMPAIGN))
+    expect(output[0]).toBe('SendEmail  PROCESSING (still being sent)')
+    expect(output).not.toContain('The test passed.')
+    expect(output.at(-1)).toBe(
+      `The test message is still being sent, so the test has not passed yet. Look again in a minute: norbix email notifications ${CAMPAIGN}`,
+    )
+    expect(process.exitCode).toBe(2)
+  })
+
+  it('a failed test prints the provider error, the campaign, and fails', async () => {
+    const body = {...answer('FAILED', undefined, CAMPAIGN), items: [{operation: 'SendEmail', result: 'FAILED', errors: ['550 sender not verified']}]}
+    await expect(run(body)).rejects.toThrow('The email integration test failed: SendEmail FAILED.')
+  })
+
+  it('--json gives status, campaign id, the step detail and the read commands', async () => {
+    const {result} = await run(answer('PROCESSING', 'The message is still being sent.', CAMPAIGN), ['--json'])
+    expect(result).toEqual({
+      integrationId: ID,
+      to: 'dev@example.com',
+      ok: false,
+      status: 'processing',
+      campaignId: CAMPAIGN,
+      next: [`norbix email notifications ${CAMPAIGN}`, `norbix email campaign ${CAMPAIGN}`],
+      steps: [{operation: 'SendEmail', result: 'PROCESSING', detail: 'The message is still being sent.', errors: []}],
+      errors: [],
+    })
+    expect(process.exitCode).toBe(2)
+  })
+
+  it('a test refused before any campaign was made prints no campaign', async () => {
+    const body = {responseStatus: {isSuccess: false, errors: [{errorCode: 'CM-ERRORS-INTEGRATIONS-005', message: 'Integration is not active'}]}}
+    await expect(run(body)).rejects.toThrow('The email integration test was refused: Integration is not active')
+  })
+})
+
+function answer(result: string, detail?: string, campaignId?: string) {
+  return {
+    items: [{operation: 'SendEmail', result, ...(detail ? {detail} : {})}],
+    ...(campaignId ? {campaignId} : {}),
+    responseStatus: {isSuccess: true},
+  }
+}
 
 describe('email validation integrations', () => {
   it('test checks the validation integration by id', async () => {

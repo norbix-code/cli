@@ -10,9 +10,11 @@ import {NorbixError, type Norbix} from '@norbix.ai/ts'
 /** One probe step as the gateway answers it. */
 export interface IntegrationTestResultItem {
   operation: string
-  /** `OK`, `FAILED` or `NOT_TESTED` (skipped because an earlier step failed). */
+  /** `OK`, `FAILED` or `NOT_TESTED` (skipped because an earlier step failed); the email test also answers `PROCESSING`. */
   result: string
   errors?: string[]
+  /** What a step sent and got back, when it has something to show (the email test: the provider's message id). */
+  detail?: string
 }
 
 export interface ResponseStatusError {
