@@ -38,6 +38,8 @@ Database is always on: the gateway has no route to turn it on or off.
 | `norbix db distinct <collection> <field>` | distinct values of one field | `GET /collections/{collectionName}/distinct` |
 | `norbix db insert <collection> --doc <json>` | insert one record | `POST /collections/{collectionName}` |
 | `norbix db insert-many <collection> --docs <json-array>` | insert many | `POST /collections/{collectionName}/many` |
+| `norbix db export <collection> [--out <file>] [--format csv\|json\|jsonl] [--filter <json>] [--own]` | write every record (or the filtered ones) to a file on your computer | `GET /collections/{collectionName}` (`/own` with `--own`), page after page |
+| `norbix db import <collection> <file> [--format csv\|json\|jsonl] [--batch <n>] [--check]` | send a file's records into the collection | `POST /collections/{collectionName}/many`, one call per batch |
 | `norbix db update <collection> --id <id> --update <json> [--array-filters <json-array>]` | update one | `PUT /collections/{collectionName}/{id}` |
 | `norbix db update <collection> --many --filter <json> --update <json> [--array-filters <json-array>] [--yes]` | update many | `PUT /collections/{collectionName}/many` |
 | `norbix db update <collection> --all --update <json> [--array-filters <json-array>] [--yes]` | update every record | `PUT /collections/{collectionName}/many` (`allRecords: true`) |
@@ -121,6 +123,40 @@ norbix db update orders --id 66b2f0a1c3d4e5f6a7b8c9d0 \
   --update '{"lines.$[line].qty":3,"meta.words":130}' \
   --array-filters '[{"line.sku":"A-1"}]'
 ```
+
+## Export and import a list
+
+`db export` and `db import` run on your computer with the normal find and
+insert-many calls — no export job on the server. They use your own rights,
+checked by the server on every call:
+
+- **export** needs `database:read` on the collection. With only "own records"
+  rights add `--own`: you get the records you are responsible for. A refused
+  read leaves no file behind.
+- **import** needs `database:create`; the collection's schema checks every
+  record, and the end-user own-records switch applies as for any insert.
+
+```bash
+norbix db export orders                                     # ./orders.csv
+norbix db export orders --filter '{"status":"paid"}' --out paid.json
+norbix db import orders orders.csv --check                  # read and check, send nothing
+norbix db import orders orders.csv --batch 200
+```
+
+File rules:
+
+- **CSV** — UTF-8 with a byte-order mark, a header row with every field the
+  records hold (`_id` first, then the fields in the order they first appear,
+  then `_meta.createdOn`, `_meta.modifiedOn`, `_meta.responsibleUserId`).
+  An object or a list is written as JSON in its cell. On import, cells are
+  read by the published schema's field types (numbers, yes/no, objects and
+  lists as JSON); `_meta.*` columns are left out (the server writes them) and
+  `_id` is kept, so an exported file imports back with the same ids. A row
+  that does not fit stops the import before anything is sent.
+- **JSON** — one array of records, exactly as stored (every language of a
+  translated field, reference fields as ids). **JSONL** — one record per line.
+- Records go in batches (`--batch`, default 200). If a batch is refused, the
+  command stops and says how many records went in before it.
 
 ## Collections: indexes and test data
 
