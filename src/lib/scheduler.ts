@@ -71,19 +71,52 @@ export interface TaskRun {
   correlationId?: string
   executionIdentityName?: string
   executionIdentityIsDefault?: boolean
+  /** A "Webhook call" task's run: what the receiver answered on the latest try. */
+  answer?: TaskRunAnswer
 }
 
-/** The run history as a table: when, outcome, reason, who it ran as, the detail of a failed run. */
+/** The receiver's answer to a scheduled web address call (gateway SchedulerTaskRunAnswerDto). */
+export interface TaskRunAnswer {
+  destinationId?: string
+  statusCode?: number
+  body?: string
+  detail?: string
+  try?: number
+  delivered?: boolean
+  final?: boolean
+  nextTryAtUnix?: number
+}
+
+/** One line for an answer: "202 delivered", "503 try 1 of 5, next 02:02:37Z", "404 refused", "not called". */
+export function answerText(answer: TaskRunAnswer | undefined): string {
+  if (!answer) return ''
+  const status = typeof answer.statusCode === 'number' ? String(answer.statusCode) : 'no answer'
+  if (answer.delivered) return `${status} delivered`
+  if (answer.try === 0) return 'not called'
+  if (!answer.final) {
+    const next = typeof answer.nextTryAtUnix === 'number' ? `, next ${new Date(answer.nextTryAtUnix * 1000).toISOString().slice(11, 19)}Z` : ''
+    return `${status} try ${answer.try ?? 1} of 5${next}`
+  }
+  if (typeof answer.statusCode === 'number' && answer.statusCode >= 400 && answer.statusCode < 500) return `${status} refused`
+  return `${status} not delivered after ${answer.try ?? 5} tries`
+}
+
+/**
+ * The run history as a table: when, outcome, reason, who it ran as, the detail of a failed run — and,
+ * for a "Webhook call" task, the receiver's ANSWER (the column shows only when a run has one).
+ */
 export function formatTaskRuns(runs: TaskRun[] | undefined): string {
   if (!runs?.length) return 'No runs yet.'
+  const withAnswer = runs.some((r) => r.answer)
   const rows = runs.map((r) => [
     r.atUtc ?? '',
     r.outcome ?? '',
     r.reason ?? '',
     r.executionIdentityName ? `${r.executionIdentityName}${r.executionIdentityIsDefault ? ' (default)' : ''}` : '',
+    ...(withAnswer ? [answerText(r.answer)] : []),
     r.detail ?? '',
   ])
-  const header = ['WHEN (UTC)', 'OUTCOME', 'REASON', 'RAN AS', 'DETAIL']
+  const header = ['WHEN (UTC)', 'OUTCOME', 'REASON', 'RAN AS', ...(withAnswer ? ['ANSWER'] : []), 'DETAIL']
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((row) => row[i]!.length)))
   const line = (cells: string[]) =>
     cells

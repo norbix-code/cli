@@ -76,6 +76,8 @@ const CODE = ['--name', 'Nightly', '--cron', '"0 2 * * *"', '--integration', 'in
 /** The flags a `scheduler save workflow` needs: a task and the workflow it starts. */
 const WF = 'wf_3kQ9mZ2vXc8LpR4wT7yH1n'
 const WORKFLOW = ['--name', 'Sweep', '--cron', '"0 3 * * *"', '--workflow', WF, '--yes']
+const WHD = 'whd_6MNOZWyAljFQ0jygfIZcGW'
+const WEBHOOK = ['--name', 'Cleanup', '--cron', '"0 2 * * *"', '--destination', WHD, '--yes']
 
 /** [argv, verb, path] — argv without the leading `norbix`. */
 const routes: Array<[string[], string, string]> = [
@@ -432,8 +434,51 @@ describe('scheduler save workflow — a "Workflow call" task', () => {
   })
 })
 
+describe('scheduler save webhook — a "Webhook call" task', () => {
+  it('creates a task: the exact body, type WebhookCall, no payload when none is given', async () => {
+    const call = await callOf(['scheduler', 'save', 'webhook', ...WEBHOOK])
+    expect(call.method).toBe('POST')
+    expect(call.path).toBe(`${P}/tasks`)
+    expect([...call.query.keys()]).toEqual([])
+    expect(call.body).toEqual({
+      name: 'Cleanup',
+      cron: '0 2 * * *',
+      isEnabled: true,
+      stopOnError: false,
+      task: {type: 'WebhookCall', destinationId: WHD},
+    })
+  })
+
+  it('--payload key=value (repeat) becomes data.payload; --id updates', async () => {
+    const call = await callOf(['scheduler', 'save', 'webhook', ...WEBHOOK, '--id', ID, '--payload', 'job=cleanup', '--payload', 'scope=all'])
+    expect(call.body?.taskId).toBe(ID)
+    expect(call.body?.task).toEqual({type: 'WebhookCall', destinationId: WHD, payload: {job: 'cleanup', scope: 'all'}})
+  })
+
+  it('requires --destination; --dry-run sends nothing', async () => {
+    const missing = await runCommand(['scheduler', 'save', 'webhook', '--name', 'n', '--cron', CRON, '--yes', ...globalArgs])
+    expect(missing.error?.message).toContain('Missing required flag destination')
+
+    const dry = await runCommand(['scheduler', 'save', 'webhook', ...WEBHOOK.filter((a) => a !== '--yes'), '--dry-run', ...globalArgs])
+    expect(dry.error).toBeUndefined()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('the runs table gets an ANSWER column when a run carries the receiver\'s answer', () => {
+    const table = formatTaskRuns([
+      {atUtc: '2026-12-09T12:44:00Z', outcome: 'Fired', answer: {statusCode: 503, try: 1, final: false, nextTryAtUnix: 1796820270}},
+      {atUtc: '2026-12-09T12:43:00Z', outcome: 'Fired', answer: {statusCode: 202, try: 1, delivered: true, final: true}},
+      {atUtc: '2026-12-09T12:42:00Z', outcome: 'Failed', reason: 'webhook-refused', answer: {statusCode: 404, try: 1, final: true}},
+    ]).split('\n')
+    expect(table[0]).toMatch(/^WHEN \(UTC\)\s+OUTCOME\s+REASON\s+RAN AS\s+ANSWER\s+DETAIL$/)
+    expect(table[1]).toMatch(/^2026-12-09T12:44:00Z\s+Fired\s+503 try 1 of 5, next 12:44:30Z$/)
+    expect(table[2]).toMatch(/^2026-12-09T12:43:00Z\s+Fired\s+202 delivered$/)
+    expect(table[3]).toMatch(/^2026-12-09T12:42:00Z\s+Failed\s+webhook-refused\s+404 refused$/)
+  })
+})
+
 describe('scheduler list --type', () => {
-  it.each(['CodeFunctionalCall', 'WorkflowCall', 'MarketplaceFunctionCall'])('%s goes to the query', async (type) => {
+  it.each(['CodeFunctionalCall', 'WorkflowCall', 'MarketplaceFunctionCall', 'WebhookCall'])('%s goes to the query', async (type) => {
     const call = await callOf(['scheduler', 'list', '--type', type])
     expect(call.query.get('type')).toBe(type)
   })

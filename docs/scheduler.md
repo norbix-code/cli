@@ -31,6 +31,7 @@ which the gateway refuses — update the CLI.
 | `norbix scheduler save --name <n> --cron <cron> [--execution-identity <id\|default>] [--initiator <usr_…>] --template <id> --integration <id> --audience <a> [--id <id>] [...]` | create a task, or update it with `--id` | `POST /tasks` |
 | `norbix scheduler save code --name <n> --cron <cron> --integration <int_…> --function <name> [--qualifier <q>] [--async] [--config <json>] [--token k=v]… [--id <id>] [...]` | a "Code call" task: call a cloud function on the cron | `POST /tasks` |
 | `norbix scheduler save workflow --name <n> --cron <cron> --workflow <wf_…> [--payload k=v]… [--id <id>] [...]` | a "Workflow call" task: start a workflow on the cron | `POST /tasks` |
+| `norbix scheduler save webhook --name <n> --cron <cron> --destination <whd_…> [--payload k=v]… [--id <id>] [...]` | a "Webhook call" task: call a web address (a webhook destination) on the cron | `POST /tasks` |
 | `norbix scheduler enable <id> [--yes]` | switch it on — it fires on its next cron tick | `PUT /tasks/{Id}/enable` |
 | `norbix scheduler disable <id> [--yes]` | switch it off | `PUT /tasks/{Id}/disable` |
 | `norbix scheduler delete <id> [--yes]` | delete it | `DELETE /tasks/{Id}` |
@@ -81,10 +82,10 @@ and prints `Task <id> saved.` (`--json` prints `{"id": "<id>"}`).
 Good to know:
 
 - **`scheduler save` saves an email campaign** (`task.type` is always
-  `EmailCampaign`); `scheduler save code` and `scheduler save workflow` save
-  the Code and Workflow tasks (below). SMS, push and marketplace-function
-  tasks have no command yet (the SDKs save them); `WebhookCall` is refused by
-  the gateway.
+  `EmailCampaign`); `scheduler save code`, `scheduler save workflow` and
+  `scheduler save webhook` save the Code, Workflow and Webhook call tasks
+  (below). SMS, push and marketplace-function tasks have no command yet (the
+  SDKs save them).
 - **`--cron` has 5 fields** — minute, hour, day of month, month, day of week —
   and runs in **UTC**. The CLI checks the field count before it sends anything;
   the gateway checks the rest. Quote it: `--cron "0 9 * * 1"`.
@@ -169,6 +170,24 @@ execution identity and has `source` `scheduler`; the initiator only needs
 environment (`CM-ERRORS-WORKFLOWS-002`). Follow the runs with `norbix code
 workflows runs <wf_…>`.
 
+## A "Webhook call" task
+
+```bash
+# Every night at 02:00 UTC, call the cleanup endpoint with one value.
+norbix scheduler save webhook --name "Nightly cleanup call" --cron "0 2 * * *" \
+  --destination whd_6MNOZWyAljFQ0jygfIZcGW --payload job=cleanup --yes
+```
+
+sends `"task": {"type": "WebhookCall", "destinationId": "whd_6MNOZWyAljFQ0jygfIZcGW",
+"payload": {"job": "cleanup"}}`. At every fire Norbix POSTs the signed webhook
+envelope (event `scheduler.task.fired`, `data` = `{ task: { taskId, name,
+firedAt }, payload }`) to that destination — the address, extra headers and
+signing secret are the destination's (`norbix webhooks show`). The destination
+does not have to subscribe to any event. A call that answers 5xx, 408, 429 or
+does not answer is tried 5 times over about 40 minutes; a 4xx is not tried
+again. A missing destination is refused (`CM-ERRORS-INTEGRATIONS-012`). The
+receiver's answer is in `norbix scheduler runs <id>` (below).
+
 ## Run history
 
 ```bash
@@ -183,3 +202,9 @@ WHEN (UTC)            OUTCOME  REASON      RAN AS                   DETAIL
 2026-11-13T09:00:00Z  Failed   run-failed  Project tasks (default)  function timed out
 2026-11-12T09:00:00Z  Fired
 ```
+
+A "Webhook call" task adds an `ANSWER` column — the receiver's status on the
+latest try of each run: `202 delivered`, `503 try 1 of 5, next 12:44:30Z`,
+`404 refused` (the run is then `Failed`, reason `webhook-refused`), or
+`500 not delivered after 5 tries` (`webhook-not-delivered`). `--json` has the
+answer's body too (the first 500 characters).
