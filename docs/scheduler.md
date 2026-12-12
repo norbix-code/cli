@@ -91,8 +91,10 @@ Good to know:
   the gateway checks the rest. Quote it: `--cron "0 9 * * 1"`.
 - **`--execution-identity`** says who the task runs as: a service user id from
   `norbix identities list`, or `default` for the project default.
-- **`--initiator`** is the user the task is attributed to (default: you): yourself (`norbix whoami`) or
-  a service user of this project. It must belong to the project.
+- **`--initiator`** is the user the task is attributed to: it fills the `Initiator.User` tokens and
+  gives no rights. Leave it out and it is you when you are a project user; signed in as an AI service
+  user, it is the task's run-as identity (`--execution-identity`, else the project default). If set, it
+  is yourself (`norbix whoami`) or a service user of this project.
 - **`--id` replaces the task**: send every flag again — a flag you leave out is
   not kept from the stored task.
 - **`--enabled` is the default**; `--no-enabled` saves the task switched off.

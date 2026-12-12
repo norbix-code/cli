@@ -16,7 +16,7 @@ export const taskFlags = {
   description: Flags.string({description: 'What the task is for'}),
   cron: Flags.string({required: true, description: `When it runs: a 5-field cron (${CRON_FIELDS}) in UTC`}),
   'execution-identity': executionIdentityFlag,
-  initiator: Flags.string({description: 'User ID (usr_…) the task is attributed to; default: you'}),
+  initiator: Flags.string({description: "User ID (usr_…) the task is attributed to; default: you when you are a project user, otherwise the task's run-as identity"}),
   enabled: Flags.boolean({
     description: 'Start firing on the cron right away (--no-enabled saves it switched off)',
     allowNo: true,

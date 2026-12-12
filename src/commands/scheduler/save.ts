@@ -20,7 +20,7 @@ Without --id a new task is created; with --id that task is replaced by what the 
 
 This command saves an email campaign task: each time --cron fires, the task sends the --template to the --audience. \`scheduler save code\` saves a task that calls a cloud function, \`scheduler save workflow\` one that starts a workflow. --cron has 5 fields (${CRON_FIELDS}) and runs in UTC, e.g. "0 9 * * 1" is every Monday at 09:00 UTC.
 
---execution-identity says who the task runs as: ${EXECUTION_IDENTITY_HELP}. --initiator is the user the task is attributed to (usr_…; default: you). It must belong to this project.
+--execution-identity says who the task runs as: ${EXECUTION_IDENTITY_HELP}. --initiator is the user the task is attributed to (usr_…): it fills the Initiator.User tokens and gives no rights. Default: you when you are a project user; signed in as an AI service user, the task's run-as identity. If set, it must be you or a service user of this project.
 
 --integration is required: name the email provider every run sends through (list them with \`norbix email integrations\`). The server never falls back to the project default; a task without one would fail each time it fires. --language forces one language; it must be one of the project's languages (Project settings), and the template must have a translation for every project language. --on-behalf-of sends each run on behalf of another project user (their details fill the Initiator.User.* tokens; default: the --initiator).
 
@@ -43,7 +43,7 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
     cron: Flags.string({required: true, description: `When it runs: a 5-field cron (${CRON_FIELDS}) in UTC`}),
     'execution-identity': executionIdentityFlag,
     initiator: Flags.string({
-      description: 'User ID (usr_…) the task is attributed to; default: you',
+      description: "User ID (usr_…) the task is attributed to; default: you when you are a project user, otherwise the task's run-as identity",
     }),
     enabled: Flags.boolean({
       description: 'Start firing on the cron right away (--no-enabled saves it switched off)',
