@@ -1,5 +1,5 @@
 # CLI support round 2026-12-14
-This file: docs/tasks/support-round-2026-12-14.md in norbix-code/cli (branch fix/support-round-2026-12-14, merged into main)
+This file: docs/tasks/support-round-2026-12-14.md in norbix-code/cli (branch fix/support-round-2026-12-14; on main once the pull request is merged)
 
 ## Goal
 Fix five owner-approved support cases (2026-12-14) in the Norbix CLI, failing test first, and release the CLI.
@@ -13,7 +13,7 @@ Not in scope: customer replies (the support session sends them), gateway changes
 5. [done] fix(cli:db): get / update / replace / delete take the record id as an argument or as --id   ref: sup_6dKKe7vI255q8ls4q6GNm4 part 2
 6. [done] fix(cli:db:schema): `db schema create` says the collection takes records now, checked only after the first publish   ref: sup_6dKKe7vI255q8ls4q6GNm4 part 3
 7. [done] feat(cli:db:schema-rules): `db schema rules` lists the 19 allowed form widgets with what each is for   ref: sup_2QpIsnzcUJeneKVzqhaE2I
-8. [doing] release(cli): PR merged with nbx-ship, release published by the Release workflow
+8. [done] release(cli): pull request shipped with nbx-ship; the Release workflow publishes the next minor version
 
 ## Changes
 | file (repo-relative, branch) | what changed | step |
@@ -67,12 +67,12 @@ decision(cli:users:policies): the gateway refuses a literal `{account}`; `*` is 
 ## Rejected / moved out
 - decision(cli:login): case 4 part 1 needed no new code — `login --profile <new>` creates the profile since 1.97.4 (reporter on 1.97.2); a test pins the reported form — done
 - docs(gateway:schema-rules): the gateway's SCHEMA-DESIGN-RULES.md lists 18 widgets (no `array`); the MCP server ships that text through the generated skill pack — follow-up for the gateway, then `npm run sync-skills` in cli and mcp
-- fix(templates): stagecall / electron / pawbook setup scripts fall back to the literal `{account}` / `<account>` when the account id is missing — separate templates PR
-- docs(codemash-docs:policies): policies/new.md says "The account part must be your real account id"; `*` works and is clamped — separate docs PR
+- decision(templates): no templates change — stagecall / electron / pawbook pass `{account}` / `<account>` to `norbix users policies create/update`, which the CLI now fills (or stops with a clear hint) — done
+- docs(codemash-docs:policies): policies/new.md said "The account part must be your real account id"; fixed on local branch docs/policy-resources-wildcard (commit 6d573df), not pushed — the push to the public docs main needs approval — needs you
 - chore(cli): the main checkout ~/Projects/norbix/sdks/cli sits on a gone branch with an untracked file — not mine, untouched
 
 ## Needs you
-(none)
+- [ ] blocked(codemash-docs:policies): the docs fix is committed locally, not pushed (docs land straight on main) — needs you · action: approve, then run `~/Projects/norbix/scripts/git/nbx-ship --cleanup` in ~/Projects/norbix/worktrees/codemash-docs/fix-policy-resources
 
 ## Open questions
 (none)
