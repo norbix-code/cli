@@ -186,6 +186,12 @@ describe('db schema create — what the new collection does before its first pub
     expect(r.stdout).toContain('db schema update')
   })
 
+  it('--dry-run creates nothing, so it says nothing about a created collection', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'create', '--name', 'apps', '--file', SCHEMA_FILE, '--dry-run', '--profile', 'x'])
+    expect(r.code).toBe(0)
+    expect(r.stdout).not.toContain('created')
+  })
+
   it('with --json, stdout stays the one JSON document', async () => {
     const r = await cli(cleanHome, ['db', 'schema', 'create', '--name', 'apps', '--file', SCHEMA_FILE, '--json', '--profile', 'x'])
     expect(parseSingleJson(r.stdout)).toMatchObject({id: 'sch_2'})
