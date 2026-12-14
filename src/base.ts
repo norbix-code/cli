@@ -914,9 +914,9 @@ export abstract class BaseCommand extends Command {
     if (ctx.usesDefaultEndpoints && !ctx.region) {
       throw usageError(
         'Region is required when using the default norbix.ai endpoints.',
-        'Set it with `norbix configure` (region field) or pass --region <code> (e.g. nb-eu-germany). ' +
+        'Pass --region <code> (e.g. nb-eu-germany), or save it: norbix config set region <code> [--profile <name>]. ' +
           'For a custom Hub address, pass --host <your dashboard or Hub address>.',
-        'norbix configure --help',
+        'norbix config --help',
       )
     }
   }

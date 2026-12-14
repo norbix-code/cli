@@ -37,7 +37,7 @@ and every project-scoped command prints it on stderr ("env: TEST (saved by norbi
 
     if (flags.profile) {
       const prof = readProfiles()[flags.profile]
-      if (!prof) this.error(`Profile "${flags.profile}" not found. Run \`norbix configure --profile ${flags.profile}\` first.`)
+      if (!prof) this.error(`Profile "${flags.profile}" not found. Run \`norbix login --profile ${flags.profile}\` to create it.`)
       if (flags['dry-run']) return dry(`profile [${flags.profile}]`, PROFILES_PATH)
       writeProfile(flags.profile, {...prof, env: args.name})
       this.print(`Profile [${flags.profile}] now defaults to environment ${args.name}.`)
