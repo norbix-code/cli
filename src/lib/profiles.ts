@@ -32,6 +32,15 @@ import {join} from 'node:path'
  * `cloud.x` and `hub.x` lead to the same Hub, so they share sign-ins.
  * CLI 1.47 and older wrote every sign-in to `<hub-host>.json`; that file is
  * still read for its own project (see `findSession`), never moved or deleted.
+ *
+ * One sign-in per profile (sup_2aFqRiZaQOBwlMLXbPWdeo): a named profile keeps
+ * its own files, `<profile>+<hub-host>@<project-id>.json` (the profile name
+ * URI-encoded), so `norbix login --profile b` never replaces the sign-in of
+ * profile a. [default] and "no profile" keep the plain names above. A plain
+ * file written by CLI 1.104 and older carries no `profile`: every profile
+ * still reads it, in place, until that profile signs in itself. It is never
+ * copied — a refresh rotates its refresh token, and the Hub drops the whole
+ * grant when an old one comes back.
  */
 
 export const NORBIX_DIR = join(homedir(), '.norbix')
@@ -201,24 +210,57 @@ export interface Session {
    * password: a mismatch means the password changed since this sign-in.
    */
   credentialVersion?: string
+  /**
+   * The profile the sign-in was made with (`default` for [default]); none in
+   * a file of CLI 1.104 and older, or for a sign-in made with no profile.
+   */
+  profile?: string
   savedAt?: string
 }
 
 /** Between the Hub key and the project id in a session file name. */
 const PROJECT_SEPARATOR = '@'
+/** Between a named profile and the Hub key in a session file name (never in a host or an encoded name). */
+const PROFILE_SEPARATOR = '+'
+
+/** True when sign-ins of this profile live in their own files: every named profile but [default]. */
+export function ownsSessionFiles(profile: string | undefined): profile is string {
+  return Boolean(profile) && profile !== 'default'
+}
+
+/** A profile name as a file-name part: URI-encoded, and `*` too (Windows refuses it). */
+function encodeProfile(profile: string): string {
+  return encodeURIComponent(profile).replaceAll('*', '%2A')
+}
 
 /**
  * The file-name key of a sign-in: `hub.finlo.space@64ff…` for a project,
- * `hub.finlo.space` for a sign-in made with no project.
+ * `hub.finlo.space` for a sign-in made with no project; a named profile
+ * (not [default]) puts its name first: `ci+hub.finlo.space@64ff…`.
  */
-export function sessionKey(hubKey: string, projectId?: string): string {
-  return projectId ? `${hubKey}${PROJECT_SEPARATOR}${projectId}` : hubKey
+export function sessionKey(hubKey: string, projectId?: string, profile?: string): string {
+  const base = projectId ? `${hubKey}${PROJECT_SEPARATOR}${projectId}` : hubKey
+  return ownsSessionFiles(profile) ? `${encodeProfile(profile)}${PROFILE_SEPARATOR}${base}` : base
 }
 
-/** The Hub key and the project of a session key (see `sessionKey`). */
-export function parseSessionKey(key: string): {hubKey: string; projectId?: string} {
-  const at = key.indexOf(PROJECT_SEPARATOR)
-  return at < 0 ? {hubKey: key} : {hubKey: key.slice(0, at), projectId: key.slice(at + 1) || undefined}
+/** The profile, the Hub key and the project of a session key (see `sessionKey`). */
+export function parseSessionKey(key: string): {profile?: string; hubKey: string; projectId?: string} {
+  const plus = key.indexOf(PROFILE_SEPARATOR)
+  let profile: string | undefined
+  let rest = key
+  if (plus >= 0) {
+    try {
+      profile = decodeURIComponent(key.slice(0, plus))
+    } catch {
+      profile = key.slice(0, plus)
+    }
+
+    rest = key.slice(plus + 1)
+  }
+
+  const at = rest.indexOf(PROJECT_SEPARATOR)
+  const parts = at < 0 ? {hubKey: rest} : {hubKey: rest.slice(0, at), projectId: rest.slice(at + 1) || undefined}
+  return profile ? {profile, ...parts} : parts
 }
 
 export function sessionPath(key: string): string {
@@ -278,9 +320,13 @@ export function readSession(key: string): Session | undefined {
   }
 }
 
-/** One stored sign-in: its file key, the Hub, the project the file is for (none = made with no project). */
+/**
+ * One stored sign-in: its file key, the named profile whose own file it is (none = a plain file),
+ * the Hub, the project the file is for (none = made with no project).
+ */
 export interface StoredSession {
   key: string
+  profile?: string
   hubKey: string
   projectId?: string
   session: Session
@@ -306,9 +352,23 @@ export function listSessions(): StoredSession[] {
     })
 }
 
-/** The stored sign-ins of one Hub. */
-export function hubSessions(hubKey: string): StoredSession[] {
-  return listSessions().filter((s) => s.hubKey === hubKey)
+/**
+ * The stored sign-ins of one Hub a profile may use: a named profile's own
+ * files, else (for every profile) the plain files — for a named profile only
+ * the plain files no other profile claimed (see `usableBy`).
+ */
+export function hubSessions(hubKey: string, profile?: string): StoredSession[] {
+  const own = ownsSessionFiles(profile) ? profile : undefined
+  return listSessions().filter((s) => s.hubKey === hubKey && s.profile === own && usableBy(s.session, profile))
+}
+
+/**
+ * May this profile use a plain (not profile-named) sign-in file? [default] and
+ * "no profile" may use any; a named profile only one written by CLI 1.104 and
+ * older (no `profile` in it) or by itself.
+ */
+function usableBy(session: Session, profile: string | undefined): boolean {
+  return !ownsSessionFiles(profile) || !session.profile || session.profile === profile
 }
 
 /**
@@ -322,19 +382,43 @@ export function hubSessions(hubKey: string): StoredSession[] {
  * - for no project: `<hub>.json`; else the Hub's only project sign-in.
  *   With several project sign-ins and no project named there is no answer:
  *   the caller lists them (`hubSessions`).
+ *
+ * A named profile looks in its own files first (`<profile>+<hub>…`), then in
+ * the plain files an older CLI wrote (see `usableBy`). The answer's key is the
+ * file it was read from: a refresh writes the new tokens back there.
  */
-export function findSession(hubKey: string, projectId?: string): StoredSession | undefined {
-  if (projectId) {
-    const key = sessionKey(hubKey, projectId)
-    const own = readSession(key)
-    if (own) return {key, hubKey, projectId, session: own}
-    const hub = readSession(hubKey)
-    return hub && (!hub.projectId || hub.projectId === projectId) ? {key: hubKey, hubKey, session: hub} : undefined
+export function findSession(hubKey: string, projectId?: string, profile?: string): StoredSession | undefined {
+  if (ownsSessionFiles(profile)) {
+    const own = findIn(hubKey, projectId, profile, () => true)
+    if (own) return own
   }
 
-  const hub = readSession(hubKey)
-  if (hub) return {key: hubKey, hubKey, session: hub}
-  const mine = hubSessions(hubKey).filter((s) => s.projectId)
+  return findIn(hubKey, projectId, undefined, (s) => usableBy(s, profile))
+}
+
+/** `findSession` in one set of files: a named profile's own (`filesOf`), or the plain ones. */
+function findIn(
+  hubKey: string,
+  projectId: string | undefined,
+  filesOf: string | undefined,
+  accept: (s: Session) => boolean,
+): StoredSession | undefined {
+  const at = (key: string): StoredSession | undefined => {
+    const session = readSession(key)
+    return session && accept(session) ? {key, ...parseSessionKey(key), session} : undefined
+  }
+
+  const hubOnly = at(sessionKey(hubKey, undefined, filesOf))
+  if (projectId) {
+    const own = at(sessionKey(hubKey, projectId, filesOf))
+    if (own) return own
+    return hubOnly && (!hubOnly.session.projectId || hubOnly.session.projectId === projectId)
+      ? {...hubOnly, projectId: undefined}
+      : undefined
+  }
+
+  if (hubOnly) return hubOnly
+  const mine = listSessions().filter((s) => s.hubKey === hubKey && s.profile === filesOf && s.projectId && accept(s.session))
   return mine.length === 1 ? mine[0] : undefined
 }
 

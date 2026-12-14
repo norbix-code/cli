@@ -60,7 +60,7 @@ with \`norbix configure\`, \`norbix config unset\` or by editing the file.`
     } else {
       await this.prepareHost(flags)
       const ctx = this.resolveContext(flags)
-      const found = findSession(ctx.hubKey, ctx.requestedProjectId)
+      const found = findSession(ctx.hubKey, ctx.requestedProjectId, ctx.profileName)
       const key = found?.key ?? ctx.sessionKey
       const projectId = found ? (found.projectId ?? found.session.projectId) : ctx.requestedProjectId
       where = `${new URL(ctx.host).host}${projectId ? ` for project ${projectId}` : ''}`

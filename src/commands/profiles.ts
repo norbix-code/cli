@@ -20,8 +20,10 @@ export default class Profiles extends BaseCommand {
       ]),
     )
 
-    // One browser sign-in per Hub and project; never its tokens.
-    const signedIn = listSessions().map(({key, hubKey, projectId, session}) => ({
+    // One browser sign-in per profile, Hub and project; never its tokens.
+    const signedIn = listSessions().map(({key, profile, hubKey, projectId, session}) => ({
+      /** The profile the sign-in belongs to; none = a sign-in of an older CLI, usable by every profile. */
+      profile: profile ?? session.profile,
       hub: hubKey,
       host: session.host ?? hubKey,
       hubUrl: session.hubUrl,

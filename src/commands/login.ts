@@ -60,7 +60,13 @@ sign-in to that project, so it is saved per Hub AND project:
 the same Hub stays as it is — several projects can be signed in at once,
 and every command uses the sign-in of the project it is for (its --project
 or profile). With no project named the sign-in is saved to
-~/.norbix/sessions/<hub>.json. The access token lasts one hour and is
+~/.norbix/sessions/<hub>.json.
+
+Each profile has its own sign-in: with --profile <name> (not [default]) it is
+saved to ~/.norbix/sessions/<name>+<hub>@<project>.json, so two profiles for
+the same Hub and project stay signed in side by side, as different AI service
+users if you like. A sign-in saved by CLI 1.104 or older keeps working for
+every profile until that profile signs in itself. The access token lasts one hour and is
 refreshed by itself; when the sign-in is removed or runs out, the next
 command asks you to log in again (exit 4).
 
@@ -266,7 +272,7 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
     // Agent step 1: save the code, print the link, exit at once.
     if (agentStep) {
       const now = Date.now()
-      writePending(sessionKey(ctx.hubKey, projectId), {
+      writePending(sessionKey(ctx.hubKey, projectId, ctx.profileName), {
         deviceCode: start.deviceCode,
         userCode: start.userCode,
         verificationUri: start.verificationUri,
@@ -378,10 +384,15 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
    * requested, the Hub's only waiting code is taken, whatever its project.
    */
   private pendingFor(ctx: ResolvedContext): {key: string; pending?: PendingSignIn} {
-    const key = sessionKey(ctx.hubKey, ctx.requestedProjectId)
+    const key = sessionKey(ctx.hubKey, ctx.requestedProjectId, ctx.profileName)
     const own = readPending(key)
     if (own || ctx.requestedProjectId) return {key, pending: own}
-    const waiting = listPendingKeys().filter((k) => parseSessionKey(k).hubKey === ctx.hubKey)
+    // Only this profile's codes: another profile's waiting sign-in is never finished here.
+    const mine = parseSessionKey(key).profile
+    const waiting = listPendingKeys().filter((k) => {
+      const p = parseSessionKey(k)
+      return p.hubKey === ctx.hubKey && p.profile === mine
+    })
     return waiting.length === 1 ? {key: waiting[0], pending: readPending(waiting[0])} : {key}
   }
 
@@ -438,7 +449,8 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
     // Saved under the project the Hub pinned the token to (the one asked for,
     // or the one the chosen roles imply); a sign-in for another project stays.
     const projectId = token.projectId ?? meta.projectId
-    const key = sessionKey(ctx.hubKey, projectId)
+    // One sign-in per profile (sup_2aFqRiZaQOBwlMLXbPWdeo): a named profile writes its own file.
+    const key = sessionKey(ctx.hubKey, projectId, ctx.profileName)
     writeSession(key, {
       bearerToken: token.bearerToken,
       refreshToken: token.refreshToken,
@@ -457,6 +469,7 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
       userName: token.userName,
       displayName: token.displayName,
       credentialVersion: credentialVersionOf(token),
+      profile: ctx.profileName,
       savedAt: new Date(now).toISOString(),
     })
 
