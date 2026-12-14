@@ -13,7 +13,8 @@ Not in scope: customer replies (the support session sends them), gateway changes
 5. [done] fix(cli:db): get / update / replace / delete take the record id as an argument or as --id   ref: sup_6dKKe7vI255q8ls4q6GNm4 part 2
 6. [done] fix(cli:db:schema): `db schema create` says the collection takes records now, checked only after the first publish   ref: sup_6dKKe7vI255q8ls4q6GNm4 part 3
 7. [done] feat(cli:db:schema-rules): `db schema rules` lists the 19 allowed form widgets with what each is for   ref: sup_2QpIsnzcUJeneKVzqhaE2I
-8. [done] release(cli): pull request shipped with nbx-ship; the Release workflow publishes the next minor version
+8. [done] release(cli): pull request shipped with nbx-ship; the Release workflow publishes the next minor version   (1.105.0, norbix-code/cli#189)
+9. [done] feat(cli:support): `support close <caseId> [--message]` and `support reopen <caseId> --message`; the case is read first, a status that does not allow the step gets a plain answer and nothing is sent; the SDK already had both calls   ref: sup_6GHjxyB8CJhP3tMhqDMrI8
 
 ## Changes
 | file (repo-relative, branch) | what changed | step |
@@ -26,6 +27,7 @@ Not in scope: customer replies (the support session sends them), gateway changes
 | src/lib/membership.ts, src/commands/users/policies/create.ts, update.ts | `fillPolicyPlaceholders`, `POLICY_RESOURCE_HELP` | 3 |
 | src/lib/records.ts, src/commands/db/get.ts, delete.ts, update.ts, replace.ts | `recordIdOf`: id as argument or --id | 5 |
 | src/commands/db/schema/create.ts | help + after-create note | 6 |
+| src/lib/support-case.ts, src/commands/support/close.ts, reopen.ts, tests/support-close-reopen.test.ts, README.md | close / reopen, status checks, gateway codes CM-ERRORS-SUPPORT-002 / 003 / 008 in plain words | 9 |
 | src/lib/schema-rules.ts, src/commands/db/schema/rules.ts | `FORM_WIDGETS` (19, from the gateway enum) in text and --json | 7 |
 | test/session-per-project.test.ts, test/login.test.ts, test/hosts.test.ts, tests/scheduler-routes.test.ts, tests/membership-routes.test.ts, tests/db-routes.test.ts, tests/schema-rules.test.ts, tests/__snapshots__/schema.test.ts.snap | failing-first tests per case; changed file-name expectations | all |
 
