@@ -21,6 +21,7 @@ import {type HubEndpoint} from '../lib/hub-version.js'
 import {
   clearPending,
   listPendingKeys,
+  ownsSessionFiles,
   parseSessionKey,
   readPending,
   readProfiles,
@@ -474,7 +475,8 @@ A shell with no terminal (scripts, CI, agents) without --api-key,
     })
 
     const createdProfile = this.createProfile(ctx, meta.host, projectId)
-    const defaultProfile = createdProfile ? {state: 'not needed' as const} : this.rememberHost(ctx)
+    // A named profile's sign-in is its own (sup_2aFqRiZaQOBwlMLXbPWdeo): [default] has no use for its host.
+    const defaultProfile = createdProfile || ownsSessionFiles(ctx.profileName) ? {state: 'not needed' as const} : this.rememberHost(ctx)
     const who = token.displayName ?? token.userName ?? 'an AI service user'
     this.print(
       [
