@@ -55,3 +55,33 @@ export function requireJsonArray(value: string, flagName: string): void {
     `For example --${flagName} '[{"line.sku":"A-1"}]' with --update '{"lines.$[line].qty":3}'.`,
   )
 }
+
+/**
+ * The record id of a one-record command (db get / update / replace / delete): given as an argument
+ * (`db get orders <id>`) or as --id (sup_6dKKe7vI255q8ls4q6GNm4 part 2). Two different ids, or an
+ * id next to --many / --all, are refused before any request.
+ */
+export function recordIdOf(
+  command: string,
+  arg: string | undefined,
+  flag: string | undefined,
+  modes: {many?: boolean; all?: boolean} = {},
+): string | undefined {
+  if (arg && flag && arg !== flag) {
+    throw usageError(`Got two record ids: ${arg} and --id ${flag}.`, `Pass one: norbix db ${command} <collection> <id> (or --id <id>).`)
+  }
+
+  const id = arg ?? flag
+  for (const mode of ['many', 'all'] as const) {
+    if (id && modes[mode]) {
+      throw usageError(`Got a record id and --${mode}: one record, or ${mode === 'all' ? 'every record' : 'the records --filter matches'}?`, `Drop the id for --${mode}, or drop --${mode} to change one record.`)
+    }
+  }
+
+  return id
+}
+
+/** The "no id" message of a one-record command. */
+export function missingRecordId(command: string): string {
+  return `Pass the record id: norbix db ${command} <collection> <id> (or --id <id>).`
+}

@@ -157,6 +157,40 @@ describe('every db command reaches its route', () => {
   }
 })
 
+/**
+ * sup_6dKKe7vI255q8ls4q6GNm4 part 2: `db get <collection> <id>` took the id as an argument, `db delete`
+ * only as --id. Every one-record command (get, update, replace, delete) now takes either form.
+ */
+describe('the record id: an argument or --id, on every one-record command', () => {
+  const forms: Array<[string, string[][], string, string]> = [
+    ['get', [['get', COL, ID], ['get', COL, '--id', ID]], 'GET', `${P}/collections/${COL}/${ID}`],
+    ['delete', [['delete', COL, ID, '--yes'], ['delete', COL, '--id', ID, '--yes']], 'DELETE', `${P}/collections/${COL}/${ID}`],
+    ['update', [['update', COL, ID, '--update', '{"status":"paid"}'], ['update', COL, '--id', ID, '--update', '{"status":"paid"}']], 'PUT', `${P}/collections/${COL}/${ID}`],
+    ['replace', [['replace', COL, ID, '--doc', '{"status":"new"}'], ['replace', COL, '--id', ID, '--doc', '{"status":"new"}']], 'PUT', `${P}/collections/${COL}/${ID}/replace`],
+  ]
+  for (const [name, argvs, verb, path] of forms) {
+    it(`db ${name}: both forms reach ${verb} ${path}`, async () => {
+      for (const argv of argvs) {
+        calls.length = 0
+        const call = await callOf(argv)
+        expect([call.method, call.path]).toEqual([verb, path])
+      }
+    })
+  }
+
+  it('two different ids, an id next to --many / --all, or no id at all are refused before any request', async () => {
+    const twoIds = await runCommand(['db', 'get', COL, ID, '--id', 'other', ...globalArgs])
+    expect(twoIds.error?.message).toContain('two record ids')
+    const withMany = await runCommand(['db', 'delete', COL, ID, '--many', '--filter', '{"a":1}', '--yes', ...globalArgs])
+    expect(withMany.error?.message).toContain('a record id and --many')
+    const withAll = await runCommand(['db', 'update', COL, ID, '--all', '--update', '{"a":1}', '--yes', ...globalArgs])
+    expect(withAll.error?.message).toContain('a record id and --all')
+    const none = await runCommand(['db', 'get', COL, ...globalArgs])
+    expect(none.error?.message).toContain('Pass the record id')
+    expect(calls).toHaveLength(0)
+  })
+})
+
 it('covers 49 distinct db routes', () => {
   // `db distinct`/`db delete`/`db update`/`db aggregate` each have two shapes;
   // count distinct verb + path pairs so a duplicated row is caught.
