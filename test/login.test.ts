@@ -173,6 +173,7 @@ describe('norbix login (browser sign-in)', () => {
       userId: 'u-ai-1',
       userName: 'norbix-cli-mac',
       displayName: 'Norbix CLI (mac)',
+      profile: 'default',
       expiresAt: undefined,
       savedAt: undefined,
     })
@@ -622,7 +623,9 @@ describe('norbix login --profile <new name>', () => {
     expect(config).toContain('[run-a]\nhost = hub.example.com\nproject_id = p1')
     expect(config).toContain('[default]\nhost = hub.example.com\nproject_id = p1')
     expect(output.join('\n')).toContain('Created profile [run-a]: use it with --profile run-a.')
-    expect(readJson(HUB_SESSION()).bearerToken).toBe('access-1')
+    // The new profile's own sign-in (sup_2aFqRiZaQOBwlMLXbPWdeo); [default] has none.
+    expect(readJson(sessionPath(sessionKey('hub.example.com', 'p1', 'run-a')))).toMatchObject({bearerToken: 'access-1', profile: 'run-a'})
+    expect(existsSync(HUB_SESSION())).toBe(false)
   })
 
   it('the agent two steps with a new profile: step 1 is not refused, --wait creates it', async () => {
@@ -635,6 +638,32 @@ describe('norbix login --profile <new name>', () => {
     stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/auth/device/token': [{body: SUCCESS}]})
     await runLogin(['--wait', '--json', '--profile', 'run-b', '--host', 'hub.example.com', '--project', 'p1'])
     expect(readFileSync(PROFILES_PATH, 'utf8')).toContain('[run-b]\nhost = hub.example.com\nproject_id = p1')
+  })
+})
+
+describe('norbix login --profile <new name> with no --host (sup_6dKKe7vI255q8ls4q6GNm4 part 1)', () => {
+  it('is not refused: the sign-in creates the profile for hub.norbix.ai', async () => {
+    writeFileSync(PROFILES_PATH, '')
+    stubNetwork({
+      '/v3/auth/device/start': [{body: START}],
+      '/v3/auth/device/token': [{body: {...SUCCESS, projectId: 'p7'}}],
+    })
+    const result = (await runLogin(['--profile', 'bench', '--project', 'p7', '--region', 'nb-eu-germany'])) as Record<string, unknown>
+    expect(result).toMatchObject({status: 'signed-in', profileCreated: 'bench', projectId: 'p7'})
+    expect(readFileSync(PROFILES_PATH, 'utf8')).toContain('[bench]\nhost = hub.norbix.ai\nproject_id = p7')
+  })
+
+  it('the "region is required" hint names a command that works without a terminal', () => {
+    const p = new (class extends Login {})([], {} as never) as unknown as {assertEndpoints: (c: unknown) => void}
+    let error: CliError | undefined
+    try {
+      p.assertEndpoints({usesDefaultEndpoints: true})
+    } catch (e) {
+      error = e as CliError
+    }
+
+    expect(error?.hint).toContain('norbix config set region <code>')
+    expect(error?.hint).not.toContain('norbix configure')
   })
 })
 
