@@ -1,5 +1,8 @@
 import {Flags} from '@oclif/core'
 
+import {usageError} from './cli-error.js'
+import {parseKeyValues} from './marketplace.js'
+import {readJsonObject} from './push.js'
 import {executionIdentityFlag} from './triggers.js'
 
 /** Field names of a 5-field cron, for help texts and the error message. */
@@ -59,6 +62,63 @@ export function taskRequest(flags: TaskFlags, cron: string, task: Record<string,
     stopOnError: flags['stop-on-error'],
     task,
   }
+}
+
+/** What --payload of a Workflow call task takes (both `scheduler save --workflow` and `scheduler save workflow`). */
+export const WORKFLOW_PAYLOAD_HELP =
+  "A value for the run's @Model.Request.*: key=value, a JSON object ('{\"period\":\"week\"}'), @file.json or - for stdin (repeat; later values win). Values are kept as text: numbers and true / false are sent as text, a nested object or list is refused"
+
+/** The --workflow / --payload flags of a Workflow call task. */
+export const workflowTaskFlags = {
+  workflow: Flags.string({description: 'Workflow ID (wf_…) to start; `norbix code workflows list`'}),
+  payload: Flags.string({description: WORKFLOW_PAYLOAD_HELP, multiple: true}),
+}
+
+/**
+ * Repeated --payload values → the task's string payload. Each value is
+ * key=value, a JSON object (inline, @file.json or -); the gateway keeps a
+ * string → string map (WorkflowSchedulerTaskRequest.Payload), so numbers and
+ * booleans are sent as their text and a nested object or list is refused.
+ */
+export async function parseTaskPayload(values: string[] | undefined, flagName = 'payload'): Promise<Record<string, string> | undefined> {
+  if (!values?.length) return undefined
+  const bag: Record<string, string> = {}
+  for (const value of values) {
+    const text = value.trim()
+    if (!(text.startsWith('{') || text.startsWith('@') || text === '-')) {
+      Object.assign(bag, parseKeyValues([value], flagName))
+      continue
+    }
+
+    let object: Record<string, unknown>
+    try {
+      object = await readJsonObject(text, flagName)
+    } catch (error) {
+      throw usageError(
+        `--${flagName} ${text.startsWith('{') ? 'is not' : 'does not hold'} a JSON object: ${(error as Error).message}`,
+        `e.g. --${flagName} '{"period":"week"}', --${flagName} @payload.json or --${flagName} period=week`,
+      )
+    }
+
+    for (const [key, v] of Object.entries(object)) {
+      if (v === null || v === undefined) continue
+      if (typeof v === 'object') {
+        throw usageError(
+          `--${flagName} "${key}" is ${Array.isArray(v) ? 'a list' : 'an object'}: a Workflow call task keeps text values only.`,
+          `Send it as text (a JSON string) and parse it in the workflow, or split it into several keys.`,
+        )
+      }
+
+      bag[key] = String(v)
+    }
+  }
+
+  return bag
+}
+
+/** The task body of a Workflow call task. */
+export function workflowTask(workflow: string, payload: Record<string, string> | undefined): Record<string, unknown> {
+  return {type: 'WorkflowCall', workflowRef: workflow, ...(payload ? {payload} : {})}
 }
 
 /** One row of a task's run history, as the gateway sends it. */

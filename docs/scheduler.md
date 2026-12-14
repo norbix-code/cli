@@ -30,7 +30,7 @@ which the gateway refuses — update the CLI.
 | `norbix scheduler runs <id> [--take <1-50>]` | the task's latest runs, newest first: when, outcome (`Fired` / `Failed` / `Skipped`), reason code, who it ran as, the detail of a failure | `GET /tasks/{id}/runs` |
 | `norbix scheduler save --name <n> --cron <cron> [--execution-identity <id\|default>] [--initiator <usr_…>] --template <id> --integration <id> --audience <a> [--id <id>] [...]` | create a task, or update it with `--id` | `POST /tasks` |
 | `norbix scheduler save code --name <n> --cron <cron> --integration <int_…> --function <name> [--qualifier <q>] [--async] [--config <json>] [--token k=v]… [--id <id>] [...]` | a "Code call" task: call a cloud function on the cron | `POST /tasks` |
-| `norbix scheduler save workflow --name <n> --cron <cron> --workflow <wf_…> [--payload k=v]… [--id <id>] [...]` | a "Workflow call" task: start a workflow on the cron | `POST /tasks` |
+| `norbix scheduler save workflow --name <n> --cron <cron> --workflow <wf_…> [--payload k=v \| '{json}' \| @file.json]… [--id <id>] [...]` | a "Workflow call" task: start a workflow on the cron; `norbix scheduler save --workflow <wf_…>` saves the same task | `POST /tasks` |
 | `norbix scheduler save webhook --name <n> --cron <cron> --destination <whd_…> [--payload k=v]… [--id <id>] [...]` | a "Webhook call" task: call a web address (a webhook destination) on the cron | `POST /tasks` |
 | `norbix scheduler enable <id> [--yes]` | switch it on — it fires on its next cron tick | `PUT /tasks/{Id}/enable` |
 | `norbix scheduler disable <id> [--yes]` | switch it off | `PUT /tasks/{Id}/disable` |
@@ -166,7 +166,11 @@ norbix scheduler save workflow --name "Weekly report" --cron "0 8 * * 1" \
 
 sends `"task": {"type": "WorkflowCall", "workflowRef": "wf_3kQ9mZ2vXc8LpR4wT7yH1n",
 "payload": {"period": "week", "channel": "email"}}`. The values are strings and
-fill the run's `@Model.Request.*`. The run acts as the workflow's own
+fill the run's `@Model.Request.*`. `--payload` also takes a JSON object,
+inline or `@payload.json` (numbers and true / false are sent as text; a
+nested object or list is refused), and the main command takes the same flags:
+`norbix scheduler save --name "Weekly report" --cron "0 8 * * 1" --workflow
+wf_3kQ9mZ2vXc8LpR4wT7yH1n --payload @payload.json --yes`. The run acts as the workflow's own
 execution identity and has `source` `scheduler`; the initiator only needs
 `code:execute` on the workflow. The workflow must exist in the task's
 environment (`CM-ERRORS-WORKFLOWS-002`). Follow the runs with `norbix code

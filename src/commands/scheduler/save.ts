@@ -8,7 +8,11 @@ import {
   parseTokens,
   readJsonObject,
 } from '../../lib/email.js'
+import {parseTaskPayload, taskRequest, workflowTask, workflowTaskFlags} from '../../lib/scheduler.js'
 import {EXECUTION_IDENTITY_HELP, executionIdentityFlag} from '../../lib/triggers.js'
+
+/** The flags only an email campaign task takes: refused next to --workflow. */
+const EMAIL_ONLY = ['template', 'integration', 'audience', 'validation-integration', 'language', 'on-behalf-of', 'token', 'database-integration', 'config', 'user', 'email', 'cc', 'bcc', 'role', 'tag', 'schema', 'field'] as const
 
 /** Field names of a 5-field cron, for the error message. */
 const CRON_FIELDS = 'minute hour day-of-month month day-of-week'
@@ -18,11 +22,11 @@ export default class SchedulerSave extends BaseCommand {
 
 Without --id a new task is created; with --id that task is replaced by what the flags say (send every field again — the server does not merge).
 
-This command saves an email campaign task: each time --cron fires, the task sends the --template to the --audience. \`scheduler save code\` saves a task that calls a cloud function, \`scheduler save workflow\` one that starts a workflow. --cron has 5 fields (${CRON_FIELDS}) and runs in UTC, e.g. "0 9 * * 1" is every Monday at 09:00 UTC.
+This command saves an email campaign task: each time --cron fires, the task sends the --template to the --audience. With --workflow <wf_id> it saves a Workflow call task instead: each time --cron fires it starts that workflow (no email flags; --payload fills the run's @Model.Request.* values — key=value, a JSON object or @file.json; same as \`scheduler save workflow\`). \`scheduler save code\` saves a task that calls a cloud function, \`scheduler save webhook\` one that calls a web address. --cron has 5 fields (${CRON_FIELDS}) and runs in UTC, e.g. "0 9 * * 1" is every Monday at 09:00 UTC.
 
 --execution-identity says who the task runs as: ${EXECUTION_IDENTITY_HELP}. --initiator is the user the task is attributed to (usr_…): it fills the Initiator.User tokens and gives no rights. Default: you when you are a project user; signed in as an AI service user, the task's run-as identity. If set, it must be you or a service user of this project.
 
---integration is required: name the email provider every run sends through (list them with \`norbix email integrations\`). The server never falls back to the project default; a task without one would fail each time it fires. --language forces one language; it must be one of the project's languages (Project settings), and the template must have a translation for every project language. --on-behalf-of sends each run on behalf of another project user (their details fill the Initiator.User.* tokens; default: the --initiator).
+--template, --integration and --audience are required for an email campaign. --integration: name the email provider every run sends through (list them with \`norbix email integrations\`). The server never falls back to the project default; a task without one would fail each time it fires. --language forces one language; it must be one of the project's languages (Project settings), and the template must have a translation for every project language. --on-behalf-of sends each run on behalf of another project user (their details fill the Initiator.User.* tokens; default: the --initiator).
 
 ${EMAIL_AUDIENCE_HELP}
 
@@ -33,6 +37,7 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
     '<%= config.bin %> scheduler save --name "Beta news" --cron "30 7 1 * *" --initiator usr_66b2f0a1 --template 66b2f0a1c3d4e5f6a7b8c9d0 --integration 66c1a2b3c4d5e6f7a8b9c0d1 --audience all-users --tag beta --no-enabled --yes',
     '<%= config.bin %> scheduler save --id 66b2f0a1c3d4e5f6a7b8c9d0 --name "Weekly digest" --cron "0 10 * * 1" --initiator usr_66b2f0a1 --template 66b2f0a1c3d4e5f6a7b8c9d0 --integration 66c1a2b3c4d5e6f7a8b9c0d1 --audience emails --email ada@example.com --yes',
     '<%= config.bin %> scheduler save --name "Weekly digest" --cron "0 9 * * 1" --execution-identity default --template 66b2f0a1c3d4e5f6a7b8c9d0 --integration 66c1a2b3c4d5e6f7a8b9c0d1 --audience all-users --dry-run',
+    `<%= config.bin %> scheduler save --name "Nightly sweep" --cron "0 3 * * *" --workflow wf_3kQ9mZ2vXc8LpR4wT7yH1n --payload '{"period":"day"}' --yes`,
   ]
 
   static flags = {
@@ -51,11 +56,13 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
       default: true,
     }),
     'stop-on-error': Flags.boolean({description: 'Switch the task off after a run fails', default: false}),
-    template: Flags.string({required: true, description: 'Email template ID'}),
+    ...workflowTaskFlags,
+    template: Flags.string({description: 'Email template ID (an email campaign task)'}),
     ...emailAudienceFlags,
+    // Required for an email campaign only: checked in run(), so --workflow needs none of them.
+    audience: {...emailAudienceFlags.audience, required: false},
     integration: Flags.string({
-      required: true,
-      description: 'Email integration ID every run sends through; list them with `norbix email integrations`',
+      description: 'Email integration ID every run sends through (an email campaign task); list them with `norbix email integrations`',
     }),
     'validation-integration': Flags.string({description: 'Email-validation integration ID — check every address first'}),
     language: Flags.string({
@@ -72,6 +79,16 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
 
   async run(): Promise<unknown> {
     const {flags} = await this.parse(SchedulerSave)
+    if (flags.workflow) return this.saveWorkflowTask(flags as typeof flags & {workflow: string})
+
+    const missing = (['template', 'integration', 'audience'] as const).filter((f) => !flags[f])
+    if (missing.length > 0) {
+      this.error(
+        `An email campaign task needs ${missing.map((f) => `--${f}`).join(missing.length > 2 ? ', ' : ' and ').replace(/, (--\w+)$/, ' and $1')}. ` +
+          'To start a workflow on the cron instead, pass --workflow <wf_id> (see `norbix scheduler save --help`).',
+        {exit: 2},
+      )
+    }
 
     const cron = flags.cron.trim().split(/\s+/)
     if (cron.length !== 5) {
@@ -90,7 +107,7 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
       initiatorId: flags['on-behalf-of'],
       notes: flags.notes,
       mappedTokens: parseTokens(flags.token),
-      ...emailAudienceFields(flags, (message) => this.error(message)),
+      ...emailAudienceFields(flags as typeof flags & {audience: string}, (message) => this.error(message)),
     }
     const campaign = {...extra, ...Object.fromEntries(Object.entries(fromFlags).filter(([, v]) => v !== undefined))}
 
@@ -117,6 +134,36 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
       },
     } as unknown as Parameters<typeof client.hub.scheduler.saveSchedulerTask>[0])
 
+    const id = (res as {id?: string} | undefined)?.id ?? flags.id
+    this.print(id ? `Task ${id} saved.` : 'Task saved.')
+    return res
+  }
+
+  /** --workflow: a Workflow call task, the same body as `scheduler save workflow` (sup_1YUhNvKFSDCCz1LmFKv3em). */
+  private async saveWorkflowTask(flags: Parameters<typeof taskRequest>[0] & {workflow: string; payload?: string[]} & Record<string, unknown>): Promise<unknown> {
+    const mixed = EMAIL_ONLY.filter((f) => {
+      const v = flags[f]
+      return Array.isArray(v) ? v.length > 0 : v !== undefined
+    })
+    if (mixed.length > 0) {
+      this.error(
+        `--workflow saves a Workflow call task: drop ${mixed.map((f) => `--${f}`).join(', ')} (they are for an email campaign task).`,
+        {exit: 2},
+      )
+    }
+
+    const cron = flags.cron.trim().split(/\s+/)
+    if (cron.length !== 5) {
+      this.error(`--cron needs 5 fields (${CRON_FIELDS}), got ${cron.length}: "${flags.cron}". Example: --cron "0 9 * * 1" (Mondays 09:00 UTC).`)
+    }
+
+    const task = workflowTask(flags.workflow, await parseTaskPayload(flags.payload))
+    const client = this.client(flags as never)
+    const what = flags.id ? `Update scheduler task ${flags.id}` : `Create scheduler task "${flags.name}"`
+    await this.confirmOrFail(`${what}: start ${flags.workflow} (cron "${cron.join(' ')}" UTC)?`, flags as never)
+    const res = await client.hub.scheduler.saveSchedulerTask(
+      taskRequest(flags, cron.join(' '), task) as unknown as Parameters<typeof client.hub.scheduler.saveSchedulerTask>[0],
+    )
     const id = (res as {id?: string} | undefined)?.id ?? flags.id
     this.print(id ? `Task ${id} saved.` : 'Task saved.')
     return res
