@@ -604,10 +604,11 @@ export abstract class BaseCommand extends Command {
     // is read: a sign-in made for another project is never used, and never
     // tells the next `norbix login` which project to ask for.
     const requestedProjectId = flags.project ?? prof.project_id
-    const found = findSession(hubKey, requestedProjectId)
+    // A named profile has its own sign-in (sup_2aFqRiZaQOBwlMLXbPWdeo).
+    const found = findSession(hubKey, requestedProjectId, profileName)
     const stored = found?.session
     const session = isSessionUsable(stored) ? stored : undefined
-    const sessionFile = found?.key ?? sessionKey(hubKey, requestedProjectId)
+    const sessionFile = found?.key ?? sessionKey(hubKey, requestedProjectId, profileName)
 
     const apiKeyOverride = flags['api-key']
     const bearerToken = apiKeyOverride || prof.api_key ? undefined : session?.bearerToken
@@ -1103,7 +1104,7 @@ export abstract class BaseCommand extends Command {
       // No usable sign-in because none is for "no project": several projects
       // are signed in on this Hub, and the command did not say which.
       const ctx = this.resolveContext(error.flags)
-      const signedIn = hubSessions(ctx.hubKey).filter((s) => s.projectId)
+      const signedIn = hubSessions(ctx.hubKey, ctx.profileName).filter((s) => s.projectId)
       if (ctx.authSource !== 'none' || signedIn.length < 2) return error
       const hint =
         `You are signed in to ${signedIn.length} projects on ${new URL(ctx.host).host} — ${choose}:\n` +

@@ -488,7 +488,7 @@ describe('context: credential order', () => {
     signIn('hub.finlo.space', {projectId: 'p-session', userName: 'norbix-cli-mac'})
     stubFinlo()
     const ctx = await (await probe()).context({profile: 'finlo'})
-    expect([ctx.authSource, ctx.bearerToken, ctx.projectId, ctx.sessionKey]).toEqual(['none', undefined, 'p1', 'hub.finlo.space@p1'])
+    expect([ctx.authSource, ctx.bearerToken, ctx.projectId, ctx.sessionKey]).toEqual(['none', undefined, 'p1', 'finlo+hub.finlo.space@p1'])
   })
 
   it('--host for another Hub: the [default] profile and its key are left out — never sent to another host', async () => {

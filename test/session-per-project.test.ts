@@ -11,7 +11,7 @@ import Logout from '../src/commands/logout.js'
 import Profiles from '../src/commands/profiles.js'
 import Whoami from '../src/commands/whoami.js'
 import {HOSTS_DIR} from '../src/lib/hosts.js'
-import {NORBIX_DIR, PROFILES_PATH, SESSIONS_DIR, pendingPath, sessionKey, sessionPath} from '../src/lib/profiles.js'
+import {NORBIX_DIR, PROFILES_PATH, SESSIONS_DIR, parseSessionKey, pendingPath, sessionKey, sessionPath} from '../src/lib/profiles.js'
 import {seedDefaultHost} from './seed.js'
 
 /**
@@ -140,14 +140,15 @@ describe('two sign-ins on one Hub', () => {
     expect((hits.find((h) => h.url.endsWith('/auth/device/start'))?.body as {projectId: string}).projectId).toBe('p-b')
     expect(output).toContain('Signing in to hub.example.com (profile [b]) for project p-b (from project_id of profile [b]).')
 
-    expect([existsSync(file('p-a')), existsSync(file('p-b')), existsSync(file())]).toEqual([true, true, false])
+    const bFile = sessionPath(sessionKey(HUB, 'p-b', 'b'))
+    expect([existsSync(file('p-a')), existsSync(bFile), existsSync(file())]).toEqual([true, true, false])
     expect(readJson(file('p-a')).bearerToken).toBe('access-p-a')
-    expect(readJson(file('p-b')).bearerToken).toBe('access-p-b')
+    expect(readJson(bFile).bearerToken).toBe('access-p-b')
 
     const a = await context()
     const b = await context({profile: 'b'})
     expect([a.authSource, a.bearerToken, a.projectId, a.sessionKey]).toEqual(['session', 'access-p-a', 'p-a', 'hub.example.com@p-a'])
-    expect([b.authSource, b.bearerToken, b.projectId, b.sessionKey]).toEqual(['session', 'access-p-b', 'p-b', 'hub.example.com@p-b'])
+    expect([b.authSource, b.bearerToken, b.projectId, b.sessionKey]).toEqual(['session', 'access-p-b', 'p-b', 'b+hub.example.com@p-b'])
   })
 
   it('--project beats the profile: the sign-in is asked and stored for that project, and commands with --project use it', async () => {
@@ -176,7 +177,7 @@ describe('two sign-ins on one Hub', () => {
       'Signing in to hub.example.com (profile [fresh]) with no project named — pass --project <id> to sign in for one; with one project in the account it is picked by itself.',
     )
     // The Hub pinned the token to the project its roles imply: saved under it; the old sign-in stays.
-    expect(readJson(file('p-new')).bearerToken).toBe('access-p-new')
+    expect(readJson(sessionPath(sessionKey(HUB, 'p-new', 'fresh'))).bearerToken).toBe('access-p-new')
     expect(readJson(file()).bearerToken).toBe('access-p-stale')
   })
 })
@@ -188,7 +189,7 @@ describe('the sign-in file of CLI 1.47 and older (one per Hub)', () => {
     const a = await context()
     expect([a.authSource, a.bearerToken, a.sessionKey]).toEqual(['session', 'access-p-a', 'hub.example.com'])
     const b = await context({profile: 'b'})
-    expect([b.authSource, b.bearerToken, b.sessionKey]).toEqual(['none', undefined, 'hub.example.com@p-b'])
+    expect([b.authSource, b.bearerToken, b.sessionKey]).toEqual(['none', undefined, 'b+hub.example.com@p-b'])
     expect(existsSync(file())).toBe(true)
   })
 
@@ -301,5 +302,99 @@ describe('what the sign-ins look like', () => {
     expect(Object.keys(result as object).sort()).toEqual(
       ['accountId', 'defaultProfile', 'displayName', 'host', 'hub', 'method', 'projectId', 'status', 'userId', 'userName'].sort(),
     )
+  })
+})
+
+/**
+ * sup_2aFqRiZaQOBwlMLXbPWdeo: two profiles for the SAME Hub and project. Before, a sign-in was stored per
+ * Hub + project only, so `norbix login --profile b` replaced the sign-in of profile a. Now each named
+ * profile keeps its own sign-in (`<profile>+<hub>@<project>.json`); [default] and "no profile" keep the
+ * old file name, and a sign-in file written by an older CLI keeps working for every profile until that
+ * profile signs in itself — it is never copied (a refresh token rotates: the copy would die).
+ */
+describe('profiles in parallel on one Hub and project', () => {
+  const asUser = (who: string) => ({
+    '/v3/echo': [{body: ECHO}],
+    '/v3/auth/device/start': [{body: START}],
+    '/v3/auth/device/token': [{body: {...token('p-x'), bearerToken: `access-${who}`, refreshToken: `refresh-${who}`, userName: who, displayName: who}}],
+  })
+
+  beforeEach(() => {
+    writeFileSync(PROFILES_PATH, `[default]\nhost = ${HUB}\nproject_id = p-x\n\n[a]\nhost = ${HUB}\nproject_id = p-x\n\n[b]\nhost = ${HUB}\nproject_id = p-x\n`)
+  })
+
+  it('a login with profile b keeps the sign-in of profile a; each profile uses its own', async () => {
+    stubNetwork(asUser('alice'))
+    await Login.run(['--profile', 'a'], await config())
+    stubNetwork(asUser('bob'))
+    await Login.run(['--profile', 'b'], await config())
+
+    discovered()
+    const a = await context({profile: 'a'})
+    const b = await context({profile: 'b'})
+    expect([a.authSource, a.bearerToken, a.userName]).toEqual(['session', 'access-alice', 'alice'])
+    expect([b.authSource, b.bearerToken, b.userName]).toEqual(['session', 'access-bob', 'bob'])
+    expect([a.sessionKey, b.sessionKey]).toEqual(['a+hub.example.com@p-x', 'b+hub.example.com@p-x'])
+    expect(readJson(sessionPath('a+hub.example.com@p-x')).bearerToken).toBe('access-alice')
+    // [default] has no sign-in of its own and never borrows a named profile's.
+    expect((await context()).authSource).toBe('none')
+  })
+
+  it('[default] keeps the old file name; a named profile does not use a sign-in made for [default]', async () => {
+    stubNetwork(asUser('dora'))
+    await Login.run([], await config())
+    expect(readJson(file('p-x'))).toMatchObject({bearerToken: 'access-dora', profile: 'default'})
+    discovered()
+    expect((await context()).bearerToken).toBe('access-dora')
+    expect((await context({profile: 'a'})).authSource).toBe('none')
+  })
+
+  it('a sign-in file of an older CLI (no profile in it) still works for a named profile, in place', async () => {
+    mkdirSync(SESSIONS_DIR, {recursive: true})
+    writeFileSync(file('p-x'), JSON.stringify({...token('p-x'), hubUrl: `https://${HUB}`, host: HUB}))
+    discovered()
+    const a = await context({profile: 'a'})
+    expect([a.authSource, a.bearerToken, a.sessionKey]).toEqual(['session', 'access-p-x', 'hub.example.com@p-x'])
+
+    // Profile b signs in: its own file; the old one stays for profile a.
+    stubNetwork(asUser('bob'))
+    await Login.run(['--profile', 'b'], await config())
+    discovered()
+    expect((await context({profile: 'a'})).bearerToken).toBe('access-p-x')
+    expect((await context({profile: 'b'})).bearerToken).toBe('access-bob')
+    expect(readJson(file('p-x')).bearerToken).toBe('access-p-x')
+  })
+
+  it('the agent two-step sign-in keeps a waiting code per profile', async () => {
+    vi.spyOn(BaseCommand.prototype as unknown as {isInteractive: () => boolean}, 'isInteractive').mockImplementation(() => false)
+    stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/auth/device/start': [{body: {...START, deviceCode: 'dc-a'}}]})
+    await Login.run(['--no-browser', '--json', '--profile', 'a'], await config())
+    stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/auth/device/start': [{body: {...START, deviceCode: 'dc-b'}}]})
+    await Login.run(['--no-browser', '--json', '--profile', 'b'], await config())
+    expect(readJson(pendingPath('a+hub.example.com@p-x')).deviceCode).toBe('dc-a')
+    expect(readJson(pendingPath('b+hub.example.com@p-x')).deviceCode).toBe('dc-b')
+  })
+
+  it('logout --profile b removes only the sign-in of b; profiles lists each sign-in with its profile', async () => {
+    stubNetwork(asUser('alice'))
+    await Login.run(['--profile', 'a'], await config())
+    stubNetwork(asUser('bob'))
+    await Login.run(['--profile', 'b'], await config())
+
+    const listed = (await Profiles.run(['--json'], await config())) as {signedIn: Array<Record<string, unknown>>}
+    expect(listed.signedIn.map((s) => [s.profile, s.user])).toEqual([
+      ['a', 'alice'],
+      ['b', 'bob'],
+    ])
+
+    stubNetwork({'/v3/echo': [{body: ECHO}], '/v3/oauth/revoke': [{body: {}}]})
+    await Logout.run(['--profile', 'b'], await config())
+    expect([existsSync(sessionPath('a+hub.example.com@p-x')), existsSync(sessionPath('b+hub.example.com@p-x'))]).toEqual([true, false])
+  })
+
+  it('a profile name that is not safe in a file name is encoded', () => {
+    expect(sessionKey(HUB, 'p-x', 'my team/ci')).toBe('my%20team%2Fci+hub.example.com@p-x')
+    expect(parseSessionKey('my%20team%2Fci+hub.example.com@p-x')).toEqual({profile: 'my team/ci', hubKey: HUB, projectId: 'p-x'})
+    expect(parseSessionKey('hub.example.com@p-x')).toEqual({hubKey: HUB, projectId: 'p-x'})
   })
 })
