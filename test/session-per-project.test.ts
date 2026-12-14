@@ -392,6 +392,15 @@ describe('profiles in parallel on one Hub and project', () => {
     expect([existsSync(sessionPath('a+hub.example.com@p-x')), existsSync(sessionPath('b+hub.example.com@p-x'))]).toEqual([true, false])
   })
 
+  it('login --profile a --host … with no [default]: no [default] is written — the sign-in is profile a\'s own', async () => {
+    writeFileSync(PROFILES_PATH, `[a]\nhost = ${HUB}\nproject_id = p-x\n`)
+    stubNetwork(asUser('alice'))
+    const result = (await Login.run(['--profile', 'a', '--host', HUB, '--json'], await config())) as {defaultProfile: string}
+    expect(result.defaultProfile).toBe('not needed')
+    expect(readFileSync(PROFILES_PATH, 'utf8')).not.toContain('[default]')
+    expect(readJson(sessionPath('a+hub.example.com@p-x')).bearerToken).toBe('access-alice')
+  })
+
   it('a profile name that is not safe in a file name is encoded', () => {
     expect(sessionKey(HUB, 'p-x', 'my team/ci')).toBe('my%20team%2Fci+hub.example.com@p-x')
     expect(parseSessionKey('my%20team%2Fci+hub.example.com@p-x')).toEqual({profile: 'my team/ci', hubKey: HUB, projectId: 'p-x'})
