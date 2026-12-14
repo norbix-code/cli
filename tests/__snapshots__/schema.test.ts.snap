@@ -1592,6 +1592,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [
       "collection",
+      "[id]",
     ],
     "destructive": true,
     "flags": [
@@ -1650,10 +1651,11 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [
       "collection",
-      "id",
+      "[id]",
     ],
     "destructive": false,
     "flags": [
+      "id:string",
       "expand:boolean",
     ],
     "id": "db get",
@@ -1819,6 +1821,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [
       "collection",
+      "[id]",
     ],
     "destructive": false,
     "flags": [
@@ -2308,6 +2311,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [
       "collection",
+      "[id]",
     ],
     "destructive": true,
     "flags": [

@@ -2,7 +2,7 @@ import {Args, Flags} from '@oclif/core'
 
 import {BaseCommand} from '../../base.js'
 import {readJsonInput} from '../../lib/json.js'
-import {refuseEmptyFilter, refuseUpdateOperators, requireJsonArray} from '../../lib/records.js'
+import {missingRecordId, recordIdOf, refuseEmptyFilter, refuseUpdateOperators, requireJsonArray} from '../../lib/records.js'
 
 export default class DbUpdate extends BaseCommand {
   static description = `Update records: one by --id, many by --filter with --many, or every record with --all
@@ -27,10 +27,11 @@ name in --array-filters, e.g. --update '{"lines.$[line].qty":3}'
 
   static args = {
     collection: Args.string({required: true, description: 'Collection name'}),
+    id: Args.string({description: 'Record ID (or --id)'}),
   }
 
   static flags = {
-    id: Flags.string({description: 'Record ID (single update)', exclusive: ['many', 'filter', 'all']}),
+    id: Flags.string({description: 'Record ID (single update); or give it as the argument after the collection', exclusive: ['many', 'filter', 'all']}),
     filter: Flags.string({char: 'f', description: 'JSON filter (with --many); must not be empty', dependsOn: ['many'], exclusive: ['all']}),
     update: Flags.string({char: 'u', required: true, description: 'JSON object of the fields to change (e.g. {"status":"paid"}), @file or `-` for stdin'}),
     many: Flags.boolean({description: 'Update every record matching --filter', default: false}),
@@ -43,6 +44,7 @@ name in --array-filters, e.g. --update '{"lines.$[line].qty":3}'
 
   async run(): Promise<unknown> {
     const {args, flags} = await this.parse(DbUpdate)
+    const id = recordIdOf('update', args.id, flags.id, flags)
     const client = this.client(flags)
     const update = await readJsonInput(flags.update, 'update')
     refuseUpdateOperators(update)
@@ -77,10 +79,10 @@ name in --array-filters, e.g. --update '{"lines.$[line].qty":3}'
       return res
     }
 
-    if (!flags.id) this.error('Pass --id for a single update, --filter with --many, or --all.')
+    if (!id) this.error(`${missingRecordId('update')} Or --filter with --many, or --all.`, {exit: 2})
     const res = await client.api.database.updateOne({
       collectionName: args.collection,
-      id: flags.id,
+      id,
       update,
       arrayFilters,
     })
