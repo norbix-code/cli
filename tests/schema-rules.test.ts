@@ -169,3 +169,31 @@ describe('schemaWarnings', () => {
     expect(schemaWarnings(null)).toEqual([])
   })
 })
+
+/**
+ * sup_6dKKe7vI255q8ls4q6GNm4 part 3: the old help said the new schema "starts as a draft: publish to make
+ * the collection usable". The Hub takes records into a new collection at once; until the first publish
+ * they are saved as sent (InsertRecordCommand: "Pre-publish inserts are allowed, unstamped and
+ * unvalidated"). After it, every change is a draft until published.
+ */
+describe('db schema create — what the new collection does before its first publish', () => {
+  it('the answer says it takes records now, unchecked until the first publish, and what a draft is for', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'create', '--name', 'apps', '--file', SCHEMA_FILE, '--profile', 'x'])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('Collection "apps" created (sch_2): it takes records now.')
+    expect(r.stdout).toContain('norbix db schema publish sch_2')
+    expect(r.stdout).toContain('not checked against the schema')
+    expect(r.stdout).toContain('db schema update')
+  })
+
+  it('with --json, stdout stays the one JSON document', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'create', '--name', 'apps', '--file', SCHEMA_FILE, '--json', '--profile', 'x'])
+    expect(parseSingleJson(r.stdout)).toMatchObject({id: 'sch_2'})
+  })
+
+  it('the help no longer says the collection is unusable until published', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'create', '--help'])
+    expect(r.stdout).not.toContain('to make the collection usable')
+    expect(r.stdout).toMatch(/takes records\s+right away/)
+  })
+})
