@@ -505,15 +505,22 @@ describe('users roles and policies', () => {
         {effect: 'Allow', actions: ['membership:read'], resources: ['<account>:<project>:membership:user:all']},
       ],
     }
-    const created = await send(['users', 'policies', 'create', '--name', 'Projects', '--account', 'acc_7Kq', '--document', JSON.stringify(doc)])
+    const ids = ['--account', 'acc_7Kq', '--project', 'pr_5Ar', '--api-key', 'test-api-key', '--region', 'nb-eu-germany']
+    const sendAs = async (argv: string[]) => {
+      const {error} = await runCommand([...argv, ...ids])
+      expect(error).toBeUndefined()
+      return calls.at(-1) as Call
+    }
+
+    const created = await sendAs(['users', 'policies', 'create', '--name', 'Projects', '--document', JSON.stringify(doc)])
     expect(JSON.parse(created.body?.policyDocumentJson as string).permissions.map((p: {resources: string[]}) => p.resources)).toEqual([
-      ['acc_7Kq:test-project:database:collection:projects', '*:*:files:*:*'],
-      ['acc_7Kq:test-project:membership:user:all'],
+      ['acc_7Kq:pr_5Ar:database:collection:projects', '*:*:files:*:*'],
+      ['acc_7Kq:pr_5Ar:membership:user:all'],
     ])
 
     answers[`GET ${M}/policies/${POL}`] = {policy: {id: POL, name: 'Projects'}}
-    const updated = await send(['users', 'policies', 'update', POL, '--account', 'acc_7Kq', '--document', JSON.stringify({...doc, pid: 'projects'})])
-    expect(JSON.parse(updated.body?.policyDocumentJson as string).permissions[0].resources[0]).toBe('acc_7Kq:test-project:database:collection:projects')
+    const updated = await sendAs(['users', 'policies', 'update', POL, '--document', JSON.stringify({...doc, pid: 'projects'})])
+    expect(JSON.parse(updated.body?.policyDocumentJson as string).permissions[0].resources[0]).toBe('acc_7Kq:pr_5Ar:database:collection:projects')
   })
 
   it('policies create refuses {account} when the account is not known, and says to use the id or *', async () => {
@@ -521,6 +528,14 @@ describe('users roles and policies', () => {
     const {error} = await runCommand(['users', 'policies', 'create', '--name', 'P', '--document', JSON.stringify(doc), ...globalArgs])
     expect(error?.message).toContain('{account}')
     expect((error as {hint?: string})?.hint ?? error?.message).toMatch(/acc_…|\*:\*/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('policies create refuses to fill a placeholder with an id the Hub cannot read (not acc_… / pr_…)', async () => {
+    const doc = {version: '2026-09-17', permissions: [{effect: 'Allow', actions: ['database:read'], resources: ['{account}:{project}:database:*:*']}]}
+    // globalArgs name the project as "test-project": no pr_ prefix.
+    const {error} = await runCommand(['users', 'policies', 'create', '--name', 'P', '--account', 'acc_7Kq', '--document', JSON.stringify(doc), ...globalArgs])
+    expect(error?.message).toContain('"test-project" is not a project id (pr_…)')
     expect(calls).toHaveLength(0)
   })
 

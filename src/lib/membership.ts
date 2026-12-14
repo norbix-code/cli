@@ -122,18 +122,23 @@ export function fillPolicyPlaceholders(documentJson: string, ids: {accountId?: s
       if (typeof resource !== 'string') continue
       const parts = resource.split(':')
       if (parts.length < 2) continue
-      const fill = (at: 0 | 1, names: Set<string>, value: string | undefined, what: string, hint: string) => {
+      const fill = (at: 0 | 1, names: Set<string>, value: string | undefined, what: string, prefix: string, hint: string) => {
         if (!names.has(parts[at]!)) return
         if (!value) {
           throw usageError(`The policy resource "${resource}" names ${parts[at]}, and the ${what} is not known here.`, hint, 'norbix users policies create --help')
+        }
+
+        // The Hub reads only the prefixed id here (ResourcePattern: acc_… / pr_…); a profile may hold another form.
+        if (!value.startsWith(prefix)) {
+          throw usageError(`Cannot fill ${parts[at]} in "${resource}": "${value}" is not a${what === 'account' ? 'n account' : ' project'} id (${prefix}…).`, hint, 'norbix users policies create --help')
         }
 
         parts[at] = value
         changed = true
       }
 
-      fill(0, ACCOUNT_PLACEHOLDERS, ids.accountId, 'account', 'Pass --account acc_… (`norbix whoami` shows it), or write * in its place: *:*:… never reaches beyond your own account and project.')
-      fill(1, PROJECT_PLACEHOLDERS, ids.projectId, 'project', 'Pass --project pr_…, or write * in its place.')
+      fill(0, ACCOUNT_PLACEHOLDERS, ids.accountId, 'account', 'acc_', 'Pass --account acc_… (`norbix whoami` shows it), or write * in its place: *:*:… never reaches beyond your own account and project.')
+      fill(1, PROJECT_PLACEHOLDERS, ids.projectId, 'project', 'pr_', 'Pass --project pr_…, or write * in its place: *:*:… never reaches beyond your own account and project.')
       resources[i] = parts.join(':')
     }
   }
