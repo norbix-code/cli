@@ -5300,6 +5300,8 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "initiator:string",
       "enabled:boolean",
       "stop-on-error:boolean",
+      "workflow:string",
+      "payload:string",
       "template:string",
       "audience:option",
       "user:string",

@@ -1,3 +1,7 @@
+import {mkdtempSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
 import {runCommand} from '@oclif/test'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import {formatTaskRuns} from '../src/lib/scheduler.js'
@@ -266,7 +270,7 @@ describe('scheduler save', () => {
   it('refuses a missing --integration before any request (the task sends an email campaign)', async () => {
     const argv = SAVE.filter((a) => a !== '--integration' && a !== INTEGRATION)
     const {error} = await runCommand(['scheduler', 'save', ...argv, ...globalArgs])
-    expect(error?.message).toMatch(/Missing required flag integration/)
+    expect(error?.message).toMatch(/An email campaign task needs --integration\b/)
     expect(calls).toHaveLength(0)
   })
 
@@ -275,12 +279,12 @@ describe('scheduler save', () => {
     expect((call.body?.task as {campaign: Record<string, unknown>}).campaign.initiatorId).toBe('usr_7')
   })
 
-  it('requires --name, --cron, --template, --integration and --audience', async () => {
+  it('requires --name, --cron, and for an email campaign --template, --integration and --audience', async () => {
     const {error} = await runCommand(['scheduler', 'save', '--yes', ...globalArgs])
-    for (const flag of ['name', 'cron', 'template', 'integration', 'audience']) {
-      expect(error?.message).toContain(`Missing required flag ${flag}`)
-    }
-
+    for (const flag of ['name', 'cron']) expect(error?.message).toContain(`Missing required flag ${flag}`)
+    const email = await runCommand(['scheduler', 'save', '--name', 'n', '--cron', CRON, '--yes', ...globalArgs])
+    expect(email.error?.message).toContain('An email campaign task needs --template, --integration and --audience')
+    expect(email.error?.message).toContain('--workflow <wf_id>')
     expect(calls).toHaveLength(0)
   })
 
@@ -430,6 +434,50 @@ describe('scheduler save workflow — a "Workflow call" task', () => {
 
     const dry = await runCommand(['scheduler', 'save', 'workflow', ...WORKFLOW.filter((a) => a !== '--yes'), '--dry-run', ...globalArgs])
     expect(dry.error).toBeUndefined()
+    expect(calls).toHaveLength(0)
+  })
+})
+
+/**
+ * sup_1YUhNvKFSDCCz1LmFKv3em: `norbix scheduler save` only made email campaign tasks; the reporter tried
+ * `scheduler save --workflow …` (the `scheduler save workflow` sub-command was not found). Both forms now
+ * save the same Workflow call task, and --payload takes key=value, a JSON object or @file.json.
+ */
+describe('scheduler save --workflow — the same "Workflow call" task from the main command', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'norbix-scheduler-'))
+  const PAYLOAD_FILE = join(dir, 'payload.json')
+  writeFileSync(PAYLOAD_FILE, JSON.stringify({period: 'week', limit: 50, dryRun: false}))
+
+  it('needs no email flags: the exact body, type WorkflowCall', async () => {
+    const call = await callOf(['scheduler', 'save', ...WORKFLOW])
+    expect(call.body).toEqual({
+      name: 'Sweep',
+      cron: '0 3 * * *',
+      isEnabled: true,
+      stopOnError: false,
+      task: {type: 'WorkflowCall', workflowRef: WF},
+    })
+  })
+
+  it('--payload as a JSON object: numbers and true / false are sent as text (the task keeps strings)', async () => {
+    const call = await callOf(['scheduler', 'save', ...WORKFLOW, '--payload', '{"period":"week","limit":50,"dryRun":false}'])
+    expect(call.body?.task).toEqual({type: 'WorkflowCall', workflowRef: WF, payload: {period: 'week', limit: '50', dryRun: 'false'}})
+  })
+
+  it('--payload @file.json, and key=value next to it, on both forms', async () => {
+    const main = await callOf(['scheduler', 'save', ...WORKFLOW, '--payload', `@${PAYLOAD_FILE}`, '--payload', 'channel=email'])
+    const expected = {type: 'WorkflowCall', workflowRef: WF, payload: {period: 'week', limit: '50', dryRun: 'false', channel: 'email'}}
+    expect(main.body?.task).toEqual(expected)
+    calls.length = 0
+    const sub = await callOf(['scheduler', 'save', 'workflow', ...WORKFLOW, '--payload', `@${PAYLOAD_FILE}`, '--payload', 'channel=email'])
+    expect(sub.body?.task).toEqual(expected)
+  })
+
+  it('refuses a nested value, an email flag next to --workflow, and sends nothing', async () => {
+    const nested = await runCommand(['scheduler', 'save', ...WORKFLOW, '--payload', '{"filter":{"a":1}}', ...globalArgs])
+    expect(nested.error?.message).toContain('--payload "filter" is an object')
+    const mixed = await runCommand(['scheduler', 'save', ...WORKFLOW, '--template', TEMPLATE, ...globalArgs])
+    expect(mixed.error?.message).toContain('--workflow saves a Workflow call task: drop --template')
     expect(calls).toHaveLength(0)
   })
 })
