@@ -5847,6 +5847,17 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [
       "caseId",
+    ],
+    "destructive": false,
+    "flags": [
+      "message:string",
+    ],
+    "id": "support close",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [
+      "caseId",
       "attachmentId",
     ],
     "destructive": true,
@@ -5874,6 +5885,17 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "destructive": false,
     "flags": [],
     "id": "support list",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [
+      "caseId",
+    ],
+    "destructive": false,
+    "flags": [
+      "message:string",
+    ],
+    "id": "support reopen",
     "supportsDryRun": false,
   },
   {
