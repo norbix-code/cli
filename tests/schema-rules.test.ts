@@ -4,7 +4,7 @@ import {join} from 'node:path'
 
 import {afterAll, beforeAll, describe, expect, it} from 'vitest'
 
-import {SCHEMA_RULES_POINTER, schemaWarnings} from '../src/lib/schema-rules.js'
+import {FORM_WIDGETS, SCHEMA_RULES_POINTER, schemaWarnings} from '../src/lib/schema-rules.js'
 import {cli, makeHome, parseSingleJson, startFakeGateway, type FakeGateway} from './_cli.js'
 
 /**
@@ -195,5 +195,36 @@ describe('db schema create — what the new collection does before its first pub
     const r = await cli(cleanHome, ['db', 'schema', 'create', '--help'])
     expect(r.stdout).not.toContain('to make the collection usable')
     expect(r.stdout).toMatch(/takes records\s+right away/)
+  })
+})
+
+/**
+ * sup_2QpIsnzcUJeneKVzqhaE2I: the rules listed data shapes but not the form (UI) widget names; a guessed
+ * `user` / `checkbox` was refused with CM-ERRORS-SCHEMA-012 "Value user is not defined in enum". The list
+ * is the enum of the gateway's VisualSchema.meta.schema.json ($defs.widget), in its order.
+ */
+describe('db schema rules — the allowed form widgets', () => {
+  const GATEWAY_WIDGET_ENUM = [
+    'text', 'textarea', 'html', 'number', 'currency', 'date', 'datetime', 'select', 'boolean', 'file',
+    'email', 'website', 'rate', 'nested_form', 'array', 'geo_location', 'tags', 'computational', 'json',
+  ]
+
+  it('lists exactly the 19 widgets of the gateway meta-schema, each with what it is for', () => {
+    expect(FORM_WIDGETS.map((w) => w.widget)).toEqual(GATEWAY_WIDGET_ENUM)
+    for (const w of FORM_WIDGETS) expect(w.for.length).toBeGreaterThan(5)
+  })
+
+  it('prints them, says a user picker is select and a checkbox is boolean, and that other names are refused', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'rules'])
+    for (const name of GATEWAY_WIDGET_ENUM) expect(r.stdout).toMatch(new RegExp(`^- ${name}\\b`, 'm'))
+    expect(r.stdout).toContain('"widget"')
+    expect(r.stdout).toMatch(/^- select\b.*user picker/m)
+    expect(r.stdout).toMatch(/^- boolean\b.*checkbox/m)
+    expect(r.stdout).toContain('CM-ERRORS-SCHEMA-012')
+  })
+
+  it('--json carries the widgets too', async () => {
+    const r = await cli(cleanHome, ['db', 'schema', 'rules', '--json'])
+    expect((parseSingleJson(r.stdout) as {widgets: Array<{widget: string}>}).widgets.map((w) => w.widget)).toEqual(GATEWAY_WIDGET_ENUM)
   })
 })

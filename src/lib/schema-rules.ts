@@ -63,6 +63,53 @@ export const SCHEMA_RULES: SchemaRule[] = [
   {when: 'file or image', use: 'file', shape: '{"type":"array","items":{"type":"string","format":"uuid"}}'},
 ]
 
+/** One form (UI schema) widget: its name, what it is for and the data field it lays out. */
+export interface FormWidget {
+  widget: string
+  /** What it is for, in plain words. */
+  for: string
+  /** The data-schema field it goes with. */
+  data: string
+}
+
+/**
+ * The widgets a UI (form) schema may name in a cell's `meta.widget` — exactly the enum of
+ * gateway/src/Isidos.CodeMash.Gateway.Contracts/Database/Schemas/VisualSchema.meta.schema.json
+ * ($defs.widget), in its order; any other name is refused (CM-ERRORS-SCHEMA-012 "Value … is not
+ * defined in enum"). The data field of each is the one the gateway itself picks the widget for
+ * (VisualSchemaFlatListGenerator.InferWidget); rate comes from the dashboard's visual builder (an
+ * integer 1…max); computational is only declared in the dashboard (no input renders it yet). Keep in step with the gateway file (sup_2QpIsnzcUJeneKVzqhaE2I).
+ */
+export const FORM_WIDGETS: FormWidget[] = [
+  {widget: 'text', for: 'one line of text: a name, a title', data: 'string'},
+  {widget: 'textarea', for: 'long text on several lines: notes, a description', data: 'string'},
+  {widget: 'html', for: 'rich text (HTML) with an editor', data: 'string'},
+  {widget: 'number', for: 'a number: a count, a weight', data: 'integer or number'},
+  {widget: 'currency', for: 'money: amount and currency together', data: 'the currency field (object with value + currency)'},
+  {widget: 'date', for: 'a date', data: 'date: epoch integer ("minimum":16777216)'},
+  {widget: 'datetime', for: 'a date with a time', data: 'date: epoch integer ("minimum":16777216)'},
+  {
+    widget: 'select',
+    for: 'every picker: a user picker (assignee), a role, a taxonomy term, a record of another collection, an inline enum',
+    data: 'a field with "source" (user / role / taxonomy / collection / enum)',
+  },
+  {widget: 'boolean', for: 'yes / no — a checkbox or switch', data: 'boolean'},
+  {widget: 'file', for: 'files and images (picker, optional upload)', data: 'file: array of uuid strings'},
+  {widget: 'email', for: 'an e-mail address', data: 'string with "format":"email"'},
+  {widget: 'website', for: 'a link (URL)', data: 'string with "format":"uri"'},
+  {widget: 'rate', for: 'a star rating', data: 'integer from 1 to a maximum ("minimum":1,"maximum":5)'},
+  {widget: 'nested_form', for: 'a group of fields shown as one form (its cells go in "children")', data: 'object with properties (not currency / geolocation)'},
+  {widget: 'array', for: 'a list of rows you add, remove and reorder', data: 'array (of values or of objects), other than tags and files'},
+  {widget: 'geo_location', for: 'a place on a map', data: 'the geolocation field (object with coordinates)'},
+  {widget: 'tags', for: 'free labels the user types', data: 'array of unique strings ("uniqueItems":true)'},
+  {
+    widget: 'computational',
+    for: 'a value worked out from other fields; the dashboard form has no input for it yet — use number for a value people type',
+    data: 'none of its own (the Hub never picks it)',
+  },
+  {widget: 'json', for: 'raw JSON, edited as text', data: 'object with no properties'},
+]
+
 export const SCHEMA_NEVER: string[] = [
   'Never add system fields: createdAt / updatedAt, createdBy / updatedBy, owner, isDeleted. The platform keeps them in _meta; turn on settings.hasRecordOwner / settings.softDelete instead. A business link to a person (assignee) is a user reference.',
   'Free text for a language, currency or country only when the value is deliberately not tied to any list (say so in the field description).',
@@ -74,6 +121,7 @@ export const SCHEMA_NEVER: string[] = [
 /** The rules as text, for `norbix db schema rules` and the help pages. */
 export function schemaRulesText(): string {
   const width = Math.max(...SCHEMA_RULES.map((r) => r.when.length))
+  const widgetWidth = Math.max(...FORM_WIDGETS.map((w) => w.widget.length))
   const rows = SCHEMA_RULES.map((r) => `- ${r.when.padEnd(Math.min(width, 48))}  → ${r.use}\n    ${r.shape}`)
   return [
     'Norbix schema design rules — read before writing a data schema.',
@@ -81,6 +129,10 @@ export function schemaRulesText(): string {
     '',
     'Which field for which value:',
     ...rows,
+    '',
+    'Form (UI schema) widgets — the "widget" of each cell\'s meta; no other name is accepted',
+    '(CM-ERRORS-SCHEMA-012 "Value … is not defined in enum": there is no "user" or "checkbox" widget):',
+    ...FORM_WIDGETS.map((w) => `- ${w.widget.padEnd(widgetWidth)}  ${w.for}  [data: ${w.data}]`),
     '',
     'Never:',
     ...SCHEMA_NEVER.map((n) => `- ${n}`),
