@@ -2,7 +2,7 @@ import {Args, Flags} from '@oclif/core'
 
 import {BaseCommand} from '../../../base.js'
 import {readJsonInput} from '../../../lib/json.js'
-import {READ_FIRST_DRY_RUN, nothingRead} from '../../../lib/membership.js'
+import {POLICY_RESOURCE_HELP, READ_FIRST_DRY_RUN, fillPolicyPlaceholders, nothingRead} from '../../../lib/membership.js'
 
 export default class UsersPoliciesUpdate extends BaseCommand {
   static description = `Replace the permissions of a policy
@@ -11,6 +11,8 @@ export default class UsersPoliciesUpdate extends BaseCommand {
 permissions you leave out are taken off. The command reads the policy first,
 so --name and --description keep their values unless you pass them. The
 document must name the policy's pid (see \`norbix users policies create --help\`).
+
+${POLICY_RESOURCE_HELP}
 
 ${READ_FIRST_DRY_RUN}`
 
@@ -32,7 +34,9 @@ ${READ_FIRST_DRY_RUN}`
 
   async run(): Promise<unknown> {
     const {args, flags} = await this.parse(UsersPoliciesUpdate)
-    const policyDocumentJson = await readJsonInput(flags.document, 'document')
+    const ctx = this.resolveContext(flags)
+    // {account} / {project} in a resource → the ids this command works for (sup_SJh87mbyHvMAx5qxsY9iL).
+    const policyDocumentJson = fillPolicyPlaceholders(await readJsonInput(flags.document, 'document'), ctx)
 
     const client = this.client(flags)
     let current: {name?: string; description?: string} = {}

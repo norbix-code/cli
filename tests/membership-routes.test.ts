@@ -492,6 +492,48 @@ describe('users roles and policies', () => {
     expect(updated.body).toEqual({id: POL, policyName: 'OrdersRead', description: 'Read orders', policyDocumentJson: JSON.stringify(POLICY_DOC)})
   })
 
+  /**
+   * sup_SJh87mbyHvMAx5qxsY9iL: resources written as `{account}:{project}:…` (the Norbix templates' role files)
+   * were refused by the gateway (CM-ERRORS-MEMBERSHIP-019). The CLI fills the two placeholders with the account
+   * and project it works for; anything else in the document is sent as written.
+   */
+  it('policies create / update fill {account} and {project} in the resources with the account and project', async () => {
+    const doc = {
+      version: '2026-09-17',
+      permissions: [
+        {effect: 'Allow', actions: ['database:read'], resources: ['{account}:{project}:database:collection:projects', '*:*:files:*:*']},
+        {effect: 'Allow', actions: ['membership:read'], resources: ['<account>:<project>:membership:user:all']},
+      ],
+    }
+    const created = await send(['users', 'policies', 'create', '--name', 'Projects', '--account', 'acc_7Kq', '--document', JSON.stringify(doc)])
+    expect(JSON.parse(created.body?.policyDocumentJson as string).permissions.map((p: {resources: string[]}) => p.resources)).toEqual([
+      ['acc_7Kq:test-project:database:collection:projects', '*:*:files:*:*'],
+      ['acc_7Kq:test-project:membership:user:all'],
+    ])
+
+    answers[`GET ${M}/policies/${POL}`] = {policy: {id: POL, name: 'Projects'}}
+    const updated = await send(['users', 'policies', 'update', POL, '--account', 'acc_7Kq', '--document', JSON.stringify({...doc, pid: 'projects'})])
+    expect(JSON.parse(updated.body?.policyDocumentJson as string).permissions[0].resources[0]).toBe('acc_7Kq:test-project:database:collection:projects')
+  })
+
+  it('policies create refuses {account} when the account is not known, and says to use the id or *', async () => {
+    const doc = {version: '2026-09-17', permissions: [{effect: 'Allow', actions: ['database:read'], resources: ['{account}:{project}:database:*:*']}]}
+    const {error} = await runCommand(['users', 'policies', 'create', '--name', 'P', '--document', JSON.stringify(doc), ...globalArgs])
+    expect(error?.message).toContain('{account}')
+    expect((error as {hint?: string})?.hint ?? error?.message).toMatch(/acc_…|\*:\*/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('policies create help says real ids or *, never a placeholder the Hub refuses', async () => {
+    const {default: Create} = await import('../src/commands/users/policies/create.js')
+    const {default: Update} = await import('../src/commands/users/policies/update.js')
+    for (const help of [Create.description, Update.description]) {
+      expect(help).toContain('*:*:database:collection:orders')
+      expect(help).toContain('{account} and {project}')
+      expect(help).not.toContain('<5 parts separated by :>')
+    }
+  })
+
   it('policies create needs --document (the gateway refuses an empty one)', async () => {
     const {error} = await runCommand(['users', 'policies', 'create', '--name', 'OrdersRead', ...globalArgs])
     expect(error?.message).toContain('Missing required flag document')

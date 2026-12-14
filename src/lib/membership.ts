@@ -1,6 +1,6 @@
 import {Flags} from '@oclif/core'
 
-import {CliError} from './cli-error.js'
+import {CliError, usageError} from './cli-error.js'
 import {EXIT} from './exit-codes.js'
 
 /**
@@ -82,3 +82,61 @@ export function nothingRead(what: string, hint: string): CliError {
 /** Help line of every read-then-save command: what --dry-run shows. */
 export const READ_FIRST_DRY_RUN = `--dry-run sends nothing, not even the read, so its request shows only the
 fields you pass.`
+
+/** The placeholders a policy resource may name its account / project with (the Norbix templates write `{account}:{project}:…`). */
+const ACCOUNT_PLACEHOLDERS = new Set(['{account}', '{accountId}', '{account_id}', '<account>', '<accountId>', '<account_id>'])
+const PROJECT_PLACEHOLDERS = new Set(['{project}', '{projectId}', '{project_id}', '<project>', '<projectId>', '<project_id>'])
+
+/** Help text: what a policy resource looks like (sup_SJh87mbyHvMAx5qxsY9iL). */
+export const POLICY_RESOURCE_HELP = `A resource has 5 parts, account:project:module:kind:id, e.g.
+*:*:database:collection:orders. Each part is a real id or * (any). * in the
+account and project parts never reaches beyond the account and project the
+policy belongs to, so *:*:… is the usual start. {account} and {project}
+(as the Norbix templates write them) are filled in by the CLI with the
+account and project it works for (--account / --project, the profile or the
+sign-in); any other placeholder is refused by Norbix.`
+
+/**
+ * Fill `{account}` / `{project}` (and the `<account>` / `<project>` spellings)
+ * in the first two parts of every `permissions[].resources` entry with the
+ * account and project the command works for. The Hub refuses a placeholder
+ * (CM-ERRORS-MEMBERSHIP-019); nothing else in the document is touched. A
+ * document that is not a policy JSON object is returned as it is (the Hub
+ * answers for it).
+ */
+export function fillPolicyPlaceholders(documentJson: string, ids: {accountId?: string; projectId?: string}): string {
+  let doc: unknown
+  try {
+    doc = JSON.parse(documentJson)
+  } catch {
+    return documentJson
+  }
+
+  const permissions = (doc as {permissions?: unknown} | null)?.permissions
+  if (!Array.isArray(permissions)) return documentJson
+  let changed = false
+  for (const permission of permissions) {
+    const resources = (permission as {resources?: unknown} | null)?.resources
+    if (!Array.isArray(resources)) continue
+    for (const [i, resource] of resources.entries()) {
+      if (typeof resource !== 'string') continue
+      const parts = resource.split(':')
+      if (parts.length < 2) continue
+      const fill = (at: 0 | 1, names: Set<string>, value: string | undefined, what: string, hint: string) => {
+        if (!names.has(parts[at]!)) return
+        if (!value) {
+          throw usageError(`The policy resource "${resource}" names ${parts[at]}, and the ${what} is not known here.`, hint, 'norbix users policies create --help')
+        }
+
+        parts[at] = value
+        changed = true
+      }
+
+      fill(0, ACCOUNT_PLACEHOLDERS, ids.accountId, 'account', 'Pass --account acc_… (`norbix whoami` shows it), or write * in its place: *:*:… never reaches beyond your own account and project.')
+      fill(1, PROJECT_PLACEHOLDERS, ids.projectId, 'project', 'Pass --project pr_…, or write * in its place.')
+      resources[i] = parts.join(':')
+    }
+  }
+
+  return changed ? JSON.stringify(doc) : documentJson
+}
