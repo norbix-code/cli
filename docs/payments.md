@@ -91,7 +91,7 @@ of `--json` as well.
 | `norbix payments integration <id>` | show one integration | `GET /integrations/{id}` |
 | `norbix payments integration save --provider <p> [--name <n>] [--id <id>] [--disabled] [--config <json>]` | create or update an integration | `POST /integrations` |
 | `norbix payments integration test --integration <id>` | check the credentials with the provider | `POST /integrations/test` |
-| `norbix payments integrations test-payment <id> [--return-url <https url>]` | Neopay and Montonio: open a real 0.01 test payment and print the link to pay it yourself | `POST /integrations/test-payment` |
+| `norbix payments integrations test-payment <id> [--return-url <https url>]` | Neopay, Montonio, Stripe, Mollie, Adyen (test): open a small real test payment and print the link to pay it yourself; the paid callback leaves the integration tested and confirmed | `POST /integrations/test-payment` |
 | `norbix payments integration confirm-delivery <id>` | confirm you checked the test result | `POST /integrations/confirm-human-delivery` |
 | `norbix payments integration enable <id>` | turn it on | `PUT /integrations/{Id}/enable` |
 | `norbix payments integration disable <id> [--yes]` | turn it off | `PUT /integrations/{Id}/disable` |

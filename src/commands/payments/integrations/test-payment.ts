@@ -3,11 +3,13 @@ import {Args, Flags} from '@oclif/core'
 import {BaseCommand} from '../../../base.js'
 
 export default class PaymentsIntegrationsTestPayment extends BaseCommand {
-  static description = `Open a real 0.01 test payment with a payments integration
+  static description = `Open a small real test payment with a payments integration
 
-Neopay and Montonio only. Prints the link to pay it: open it and pay
-yourself; the provider then sends you back to --return-url. Other providers
-answer CM-ERRORS-PAYMENTS-014.`
+Neopay and Montonio (0.01 EUR), Stripe (0.50 EUR), Mollie and Adyen's test
+environment (1.00 EUR). Prints the link to pay it: open it and pay yourself;
+the provider then sends you back to --return-url. When the provider's
+callback arrives the integration is tested and confirmed. Other providers
+answer CM-ERRORS-PAYMENTS-014 with the reason.`
 
   static examples = [
     '<%= config.bin %> payments integrations test-payment int_4keCkFKOzSwFtgMiA28FRr --return-url https://shop.example.com/paid',
