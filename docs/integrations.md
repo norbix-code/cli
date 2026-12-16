@@ -72,6 +72,7 @@ value `Fake`: runs no real function, contacts no cloud), `AwsLambda`,
 | `norbix code integrations [--page-size <n>] [--after <cursor>]` | list the integrations | `GET /` |
 | `norbix code integration <id>` | show one | `GET /{id}` |
 | `norbix code integration save --provider <p> …` | create or update one | `POST /` |
+| `printf %s "$KEY" \| norbix code integration save --provider Composio --name Composio --api-key-stdin` | the project's Composio key, which Composio listings of the marketplace use (`code marketplace connections enable --listing ml_composio_… --config composioIntegrationId=<int_…>`). The key comes from stdin (`--api-key-stdin`; a hidden prompt on a terminal) or `COMPOSIO_API_KEY` — never from an argument or `--config` (refused); never printed, `--dry-run` shows `***`. A new one needs the key; `--id` without a key keeps the stored one | `POST /` |
 | `norbix code integration test --integration <id>` | live call to the provider | `POST /test` |
 | `norbix code integration confirm-delivery <id>` | confirm you saw the test call arrive | `POST /confirm-human-delivery` |
 | `norbix code integration enable <id>` | turn it on | `PUT /{Id}/enable` |
