@@ -52,15 +52,19 @@ as a **connection** (`int_…`), run its validation steps, add **functions**
 that calls marketplace functions. Concepts and the full contract:
 [Marketplace](https://docs.norbix.ai/cloud/code/marketplace).
 
-Every command is covered by `tests/code-marketplace-routes.test.ts` (same seam
-as above: the real SDK, `fetch` replaced; the verb, path, query and body are
-checked). No test calls a vendor.
+Every command is covered by `tests/code-marketplace-routes.test.ts` and, for
+the Composio part (categories, discover, sources, catalog paging, the Composio
+key), `tests/code-marketplace-composio.test.ts` (same seam as above: the real
+SDK, `fetch` replaced; the verb, path, query and body are checked). No test
+calls a vendor or Composio.
 
 All paths below are under `/{version}/code/marketplace`.
 
 | command | what it does | endpoint |
 |---|---|---|
-| `norbix code marketplace listings [--search <text>] [--tags <tag>]… [--category <Category>]… [--transport <Rest\|Mcp\|Code\|Internal\|Sdk>]… [--official] [--kind Connector\|Workflow]` | the catalog this host shows; `--kind Workflow` lists the curated workflows | `GET /listings` |
+| `norbix code marketplace categories` | one row per category key (email, crm, database, …): the listings this host shows in it over every source (Norbix, MCP, Composio), the project's enabled connections and enabled functions in this environment; then the catalog size the host reports (`totalListings` — it changes with the host, so read it here). `--json` the answer as it came | `GET /categories` |
+| `norbix code marketplace discover --category <key> \| --vendor <key> [--page-size <1-50>] [--starting-after <token>]` | what the project can use for one need, in three groups: `ready` (added functions: invoke them), `onConnection` (tools of an enabled connection: add one with `functions add`), `notConnected` (listings to enable first). Each item: title, source, vendor, the next step and what is `missing` (`ComposioKey`, `SignIn`, `Validation`), ids and tools (`+N more` past 25). Exactly one of `--category` / `--vendor`, refused before any call. Each group pages apart; the answer ends with the token for `--starting-after` when there is more. Never calls Composio (stored tool lists only) | `GET /discover` |
+| `norbix code marketplace listings [--search <text>] [--tags\|--tag <tag or category key>]… [--source <norbix\|mcp\|composio>]… [--category <Category>]… [--transport <Rest\|Mcp\|Code\|Internal\|Sdk>]… [--official] [--kind Connector\|Workflow] [--page-size <n>] [--starting-after <token>]` | the catalog this host shows; `--kind Workflow` lists the curated workflows; `--source composio --tag email` the Composio toolkits of one category; pages with `list.startingAfter` | `GET /listings` |
 | `norbix code marketplace listings <ml_…>` | one listing in full: install form (config and secret fields), validation steps, functions with key, form kind, parameters and inputs | `GET /listings/{id}` |
 | `norbix code marketplace listings <ml_…> --tokens <function key>` | the `@Model.X` tokens that function of the listing reads, one per line — before it is added to a connection | `GET /listings/{id}/functions/{key}/tokens` |
 | `norbix code marketplace install-workflow <ml_…> [--ref <key=value>]… [--name <text>] [--identity <usr_…>] [--wait <seconds>]` | fills a workflow listing's references and saves a new workflow's draft in the current environment; nothing runs and nothing is published. A malformed `--ref` is refused locally. After `CM-ERRORS-MARKETPLACE-036` the listing is read once and the hint names what it wants. The command ends when the draft can be read and run (`--wait`, default 15 s, 0 = do not wait); still missing after that is a warning on stderr, not a failure | `POST /listings/{id}/install-workflow`, then `GET /code/workflows/{id}/draft` until it answers |
@@ -80,7 +84,7 @@ All paths below are under `/{version}/code/marketplace`.
 | `norbix code marketplace connections secrets set <int_…> --secret k=v…` | replaces **all** stored secrets of the connection | `PUT /integrations/{id}/secrets` |
 | `norbix code marketplace connections secrets reveal <int_…> [--yes]` | prints the stored secrets in plain text as `key=value`; asks first (the values land in your terminal); the gateway may refuse it for your role | `POST /integrations/{id}/secrets/reveal` |
 | `norbix code marketplace connections token-mappings <int_…> --file <json\|@file\|-> [--yes]` | replaces the connection's shared token mappings (every function inherits them; its own win): a JSON array of `{"key", "value", "resolver"}` or an object with `tokenMappings`; the whole list, `[]` clears | `PUT /integrations/{id}/token-mappings` |
-| `norbix code marketplace connections catalog <int_…>` | the functions the connection's listing offers (what `functions add --key` takes): key — display name — description per line; `--json` every definition in full | `GET /integrations/{id}/catalog` |
+| `norbix code marketplace connections catalog <int_…> [--prefix <text>] [--page-size <1-500>] [--starting-after <function key>]` | the functions the connection's listing offers (what `functions add --key` takes): key — display name — description per line; `--prefix` keeps the keys or names that start with it (any case), a page holds up to 500 (a Composio toolkit can offer hundreds), and with `hasMore` the output ends with the command for the next page; `--json` every definition in full and `hasMore` | `GET /integrations/{id}/catalog` |
 | `norbix code marketplace functions list --connection <int_…>` | the functions added to a connection | `GET /integrations/{id}/functions` |
 | `norbix code marketplace functions tokens <func_…> --connection <int_…>` | the `@Model.X` tokens the function reads — what a trigger action or a scheduler task must map | `GET /integrations/{id}/functions/{func}/tokens` |
 | `norbix code marketplace functions get <func_…> --connection <int_…>` | one function: key, arguments, inputs, template, mappings | `GET /integrations/{id}/functions/{func}` |
