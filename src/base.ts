@@ -1258,9 +1258,10 @@ function sessionMiddleware(refresher: SessionRefresher): NorbixMiddleware {
 
 /**
  * Body keys a dry run never prints: what a user types as a password, imported
- * password hashes, and a database connection string (it carries the password).
+ * password hashes, a database connection string (it carries the password) and
+ * a provider API key (the Composio key of a code integration or of an Enable).
  */
-const PASSWORD_KEYS = new Set(['password', 'newPassword', 'currentPassword', 'passwordHash', 'passwordSalt', 'connectionString'])
+const PASSWORD_KEYS = new Set(['password', 'newPassword', 'currentPassword', 'passwordHash', 'passwordSalt', 'connectionString', 'apiKey', 'composioApiKey'])
 
 /** A copy of `value` with every password-like key (at any depth) shown as `***`. */
 export function maskPasswords(value: unknown): unknown {

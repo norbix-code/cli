@@ -415,3 +415,108 @@ export function revokeOutcome(revoke: string | null | undefined): string {
     default: return 'there was no token to revoke'
   }
 }
+
+/** The gateway's `MarketplaceListingSource` members; `--source` takes them in any case. */
+export const MARKETPLACE_SOURCES = ['Norbix', 'Mcp', 'Composio']
+
+/** `--source composio` → `Composio` (the wire value). Unknown values are refused before any call. */
+export function parseSource(value: string): string {
+  const match = MARKETPLACE_SOURCES.find((s) => s.toLowerCase() === value.trim().toLowerCase())
+  if (!match) {
+    throw usageError(
+      `--source "${value}" is not a listing source.`,
+      `Use one of: ${MARKETPLACE_SOURCES.map((s) => s.toLowerCase()).join(', ')} (repeat --source for more).`,
+    )
+  }
+  return match
+}
+
+interface CategoryRow {
+  key?: string
+  title?: string
+  description?: string
+  listings?: number
+  connected?: number
+  ready?: number
+}
+
+/**
+ * Route 31 as a table: one row per category key with its listings, the
+ * project's connections and ready functions in this environment, then the
+ * catalog size the host reports (`totalListings`, never a fixed number).
+ */
+export function formatCategories(res: unknown): string {
+  const answer = (res ?? {}) as {totalListings?: number; categories?: CategoryRow[]}
+  const rows = answer.categories ?? []
+  const total = answer.totalListings ?? 0
+  if (rows.length === 0) return `No categories. This host shows ${total} listing${total === 1 ? '' : 's'}.`
+  const head = ['KEY', 'TITLE', 'LISTINGS', 'CONNECTED', 'READY']
+  const body = rows.map((r) => [r.key ?? '', r.title ?? '', String(r.listings ?? 0), String(r.connected ?? 0), String(r.ready ?? 0)])
+  const widths = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i]!.length)))
+  const line = (cells: string[]) => cells.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd()
+  return [
+    line(head),
+    ...body.map((b) => line(b)),
+    '',
+    `This host shows ${total} listing${total === 1 ? '' : 's'} in all (a listing may sit in more than one category).`,
+    'Next: norbix code marketplace discover --category <key>',
+  ].join('\n')
+}
+
+interface DiscoveryTool {
+  key?: string
+  name?: string
+  readOnly?: boolean
+}
+
+interface DiscoveryItem {
+  source?: string
+  vendor?: string
+  title?: string
+  listingViewId?: string
+  integrationViewId?: string
+  functionViewId?: string
+  toolKey?: string
+  readOnly?: boolean
+  nextStep?: string
+  missing?: string[]
+  tools?: DiscoveryTool[]
+  moreTools?: number
+}
+
+/** The three groups of route 32, in the order an AI or a person acts on them. */
+const DISCOVERY_GROUPS: Array<{key: 'ready' | 'onConnection' | 'notConnected'; title: string}> = [
+  {key: 'ready', title: 'Ready — call it'},
+  {key: 'onConnection', title: 'On a connection — add it as a function first'},
+  {key: 'notConnected', title: 'Not connected — enable the listing first'},
+]
+
+function discoveryItemLines(item: DiscoveryItem): string[] {
+  const name = [item.title ?? item.listingViewId ?? '?', item.toolKey].filter(Boolean).join(' · ')
+  const head = `  ${name} (${[item.source, item.vendor].filter(Boolean).join(', ')})${item.readOnly ? ' read-only' : ''}`
+  const ids = [item.functionViewId, item.integrationViewId, item.listingViewId].filter(Boolean).join('  ')
+  const lines = [head, `    next: ${item.nextStep ?? '?'}${item.missing?.length ? `  missing: ${item.missing.join(', ')}` : ''}${ids ? `  ids: ${ids}` : ''}`]
+  const tools = item.tools ?? []
+  if (tools.length > 0 || item.moreTools) {
+    const names = tools.map((t) => `${t.key ?? '?'}${t.readOnly ? ' (read)' : ''}`).join(', ')
+    const more = item.moreTools ? `${names ? ' ' : ''}+${item.moreTools} more` : ''
+    lines.push(`    tools: ${names}${more}`)
+  }
+  return lines
+}
+
+/**
+ * Route 32 in words: the three groups with each item's next step and what
+ * is missing, then the paging token when there is more.
+ */
+export function formatDiscovery(res: unknown): string {
+  const answer = (res ?? {}) as Record<string, unknown> & {hasMore?: boolean; startingAfter?: string}
+  const lines: string[] = []
+  for (const group of DISCOVERY_GROUPS) {
+    const items = (answer[group.key] as DiscoveryItem[] | undefined) ?? []
+    lines.push(`${group.title} (${items.length})`)
+    for (const item of items) lines.push(...discoveryItemLines(item))
+  }
+  if (answer.hasMore && answer.startingAfter) lines.push('', `More: add --starting-after ${answer.startingAfter}`)
+  return lines.join('\n')
+}
