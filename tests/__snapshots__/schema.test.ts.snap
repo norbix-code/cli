@@ -736,6 +736,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "id:string",
       "disabled:boolean",
       "config:string",
+      "api-key-stdin:boolean",
     ],
     "id": "code integration save",
     "supportsDryRun": true,
@@ -776,6 +777,13 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     ],
     "id": "code invoke",
     "supportsDryRun": true,
+  },
+  {
+    "args": [],
+    "destructive": false,
+    "flags": [],
+    "id": "code marketplace categories",
+    "supportsDryRun": false,
   },
   {
     "args": [
@@ -822,7 +830,11 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "id",
     ],
     "destructive": false,
-    "flags": [],
+    "flags": [
+      "prefix:string",
+      "page-size:string",
+      "starting-after:string",
+    ],
     "id": "code marketplace connections catalog",
     "supportsDryRun": false,
   },
@@ -967,6 +979,18 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "args": [],
     "destructive": false,
     "flags": [
+      "category:string",
+      "vendor:string",
+      "page-size:string",
+      "starting-after:string",
+    ],
+    "id": "code marketplace discover",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [],
+    "destructive": false,
+    "flags": [
       "dry-run:boolean",
       "connection:string",
       "key:string",
@@ -1088,6 +1112,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "flags": [
       "search:string",
       "tags:string",
+      "source:string",
       "category:option",
       "transport:option",
       "official:boolean",
