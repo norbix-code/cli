@@ -219,6 +219,50 @@ describe('norbix code marketplace connections catalog — prefix and paging', ()
   })
 })
 
+describe('norbix code marketplace listing-tools — a listing\'s tools before any connection', () => {
+  const LISTING = 'ml_composio_gmail_v1'
+
+  it('--prefix, --page-size, --starting-after → in the query; hasMore prints the total and the next command', async () => {
+    answer = {
+      tools: [
+        {key: 'GMAIL_FETCH_EMAILS', name: 'Fetch emails', description: 'Read messages', readOnly: true},
+        {key: 'GMAIL_FETCH_MESSAGE', name: 'Fetch message', readOnly: false},
+      ],
+      total: 5,
+      hasMore: true,
+    }
+    const {error} = await mp('listing-tools', LISTING, '--prefix', 'gmail_fetch', '--page-size', '2', '--starting-after', 'GMAIL_A')
+
+    expect(error).toBeUndefined()
+    expect(calls[0]).toMatchObject({method: 'GET', path: `${M}/listings/${LISTING}/tools`, body: undefined})
+    expect(Object.fromEntries(calls[0]!.query)).toEqual({prefix: 'gmail_fetch', pageSize: '2', startingAfter: 'GMAIL_A'})
+    expect(out()).toBe(
+      'GMAIL_FETCH_EMAILS — Fetch emails — read-only — Read messages\nGMAIL_FETCH_MESSAGE — Fetch message\n\n' +
+        `5 in all. More: norbix code marketplace listing-tools ${LISTING} --prefix gmail_fetch --page-size 2 --starting-after GMAIL_FETCH_MESSAGE`,
+    )
+  })
+
+  it('a listing with no query flags sends no query; --json returns the answer as it came', async () => {
+    answer = {tools: [{key: 'db.find', name: 'Find records', readOnly: true}], total: 1, hasMore: false}
+    const {result} = await mp('listing-tools', 'ml_norbix_database_v1', '--json')
+    expect(calls[0]).toMatchObject({method: 'GET', path: `${M}/listings/ml_norbix_database_v1/tools`})
+    expect([...calls[0]!.query.keys()]).toEqual([])
+    expect(result).toEqual(answer)
+  })
+
+  it('a prefix that matches nothing says so', async () => {
+    answer = {tools: [], total: 0, hasMore: false}
+    await mp('listing-tools', LISTING, '--prefix', 'NOPE')
+    expect(out()).toBe('No tool of the listing starts with "NOPE".')
+  })
+
+  it('--page-size outside 1-100 is refused before any call', async () => {
+    const {error} = await mp('listing-tools', LISTING, '--page-size', '101')
+    expect(error?.message).toMatch(/100/)
+    expect(calls).toEqual([])
+  })
+})
+
 describe('norbix code integration save --provider Composio — the key never comes from an argument', () => {
   const save = (...args: string[]) => runCommand(['code', 'integration', 'save', '--provider', 'composio', ...args, ...globalArgs])
 

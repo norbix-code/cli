@@ -1106,6 +1106,19 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   },
   {
     "args": [
+      "listingViewId",
+    ],
+    "destructive": false,
+    "flags": [
+      "prefix:string",
+      "page-size:string",
+      "starting-after:string",
+    ],
+    "id": "code marketplace listing-tools",
+    "supportsDryRun": false,
+  },
+  {
+    "args": [
       "[id]",
     ],
     "destructive": false,
