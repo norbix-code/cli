@@ -5908,7 +5908,10 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
   {
     "args": [],
     "destructive": false,
-    "flags": [],
+    "flags": [
+      "for-project:string",
+      "needs-you:boolean",
+    ],
     "id": "support list",
     "supportsDryRun": false,
   },
