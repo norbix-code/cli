@@ -403,6 +403,11 @@ describe('users contacts', () => {
     expect(call.query.get('startingAfter')).toBe('cur_1')
   })
 
+  it('list --id looks contacts up by exact ct_… / usr_… ids, one query entry each', async () => {
+    const call = await send(['users', 'contacts', 'list', '--id', `${CT},usr_2R5So1Lbfc7MNr5lkY522S`, '--id', 'ct_other'])
+    expect(call.query.getAll('ids')).toEqual([CT, 'usr_2R5So1Lbfc7MNr5lkY522S', 'ct_other'])
+  })
+
   it('create sends the primary email / phone, the names and the tags', async () => {
     const call = await send(['users', 'contacts', 'create', '--email', 'a@example.com', '--phone', '+3706', '--first-name', 'Alice', '--tag', 'lead,vip'])
     expect(call.body).toEqual({primaryEmail: 'a@example.com', primaryPhone: '+3706', firstName: 'Alice', tags: ['lead', 'vip']})

@@ -6211,6 +6211,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "type:option",
       "role:string",
       "tag:string",
+      "id:string",
       "page-size:string",
       "after:string",
     ],
