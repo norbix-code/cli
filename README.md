@@ -40,7 +40,7 @@ norbix scheduler list
 | `norbix login` / `logout` / `whoami` | Authenticate and inspect the current context |
 | `norbix config list/get/set/unset` | Read and change one profile in `~/.norbix/config` (`--profile`, default `[default]`) |
 | `norbix db ...` | Database records (find/get/count/insert/update/replace/delete/aggregate/change-owner), schemas (create/update/publish/delete/versions/diff/rename, `db schema settings [set]`, `list-settings [set]`, `embed [set]`, `own-records`, and `db schema rules` — the design rules to read before writing one), saved aggregates (`db aggregates [get/save/test/delete]`), schema triggers, integrations (`db integration save/enable/disable/delete/test/default`, `db integrations flex-tiers`), taxonomies (`db taxonomies [tree]`, `db taxonomy save/delete`) and terms (`db term delete-many`, …), indexes, test-data seed — see [docs/database.md](docs/database.md) |
-| `norbix files list/info/get-by-id/upload/download/sign/delete/publish/unpublish` | Upload, download, manage and publish files |
+| `norbix files list/info/get-by-id/upload/download/sign/delete/publish/unpublish/max-upload-size` | Upload, download, manage and publish files; the biggest file the project accepts |
 | `norbix files triggers` · `files trigger <id>` · `files trigger save/enable/disable/delete` | The files triggers (a file was stored or removed, optionally in one folder): list, show, save, turn on/off, delete — see [docs/triggers.md](docs/triggers.md) |
 | `norbix files integrations` · `files integration <id>` · `files integration save/test/enable/disable/default/delete` | The storage places behind the files module (S3, Azure Blob, Google Cloud Storage, …): list, show, save (keyless or key), live probe (upload/read/list/delete), turn on/off, default, delete — see [docs/integrations.md](docs/integrations.md) |
 | `norbix code integrations` · `code integration <id>` · `code integration save/test/confirm-delivery/enable/disable/delete` | The cloud-function accounts (AWS Lambda, Azure Functions, Google Cloud Functions, Sandbox, …) and the project's Composio key (from stdin or `COMPOSIO_API_KEY`, never an argument) — see [docs/integrations.md](docs/integrations.md) |
@@ -557,6 +557,7 @@ Or pass `--integration <id>` (env var: `NORBIX_FILES_INTEGRATION_ID`).
 | --- | --- |
 | `norbix files list [path] [--page-size <n>] [--after <cursor>] [--all]` | List the files and folders under a path. No path lists the root. One call is one page (50 entries unless `--page-size` says otherwise); `--after` takes `list.startingAfter` of the page before, and `--all` reads every page and prints one merged list. |
 | `norbix files info <path>` | Show one file's details: size, type, when it changed. |
+| `norbix files max-upload-size [--mb <n>]` | Show or change the biggest file the project accepts, 1 to 5120 MB (500 until you change it). A bigger upload is refused when it is committed. |
 | `norbix files get-by-id <id>` | Show one file by its stable id — the value a file field of a record stores (`db find --expand` returns it as the reference's `id`). |
 | `norbix files sign <path> [--expires <seconds>]` | Get a temporary web address for the file that anyone with the link can open. |
 | `norbix files upload <local> [remote]` | Upload a file. Without `remote` it keeps its own name in the root folder. |
