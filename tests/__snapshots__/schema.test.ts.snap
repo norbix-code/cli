@@ -3261,6 +3261,16 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "supportsDryRun": false,
   },
   {
+    "args": [],
+    "destructive": false,
+    "flags": [
+      "mb:string",
+      "dry-run:boolean",
+    ],
+    "id": "files max-upload-size",
+    "supportsDryRun": true,
+  },
+  {
     "args": [
       "remote",
     ],

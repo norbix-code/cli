@@ -14,7 +14,7 @@ export default class FilesSign extends BaseCommand {
 
   static flags = {
     integration: integrationFlag,
-    expires: Flags.integer({description: 'URL lifetime in seconds'}),
+    expires: Flags.integer({description: 'URL lifetime in seconds (default 900, at most 604800 = 7 days)'}),
   }
 
   async run(): Promise<unknown> {
