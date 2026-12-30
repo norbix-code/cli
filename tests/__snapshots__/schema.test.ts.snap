@@ -5879,6 +5879,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "flags": [
       "dry-run:boolean",
       "name:string",
+      "message-id:string",
     ],
     "id": "support attach",
     "supportsDryRun": true,
@@ -5956,6 +5957,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
     "destructive": false,
     "flags": [
       "message:string",
+      "attach:string",
     ],
     "id": "support reply",
     "supportsDryRun": false,
@@ -5970,6 +5972,7 @@ exports[`norbix schema > is stable (snapshot of ids, flags and markers) 1`] = `
       "severity:option",
       "evidence:string",
       "automatic:boolean",
+      "attach:string",
     ],
     "id": "support report",
     "supportsDryRun": false,
