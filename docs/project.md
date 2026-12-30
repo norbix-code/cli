@@ -1,7 +1,7 @@
 # `norbix project`
 
 Manage one project's settings from the terminal: create it, its health,
-name, look, languages, regions, CORS origins, the admin portal, legal
+name, look, languages, regions, CORS origins, the admin portal,
 documents, what the public sees, AI chat and the end-user AI plans.
 
 Every command acts on the configured project (`norbix configure`, the login
@@ -87,22 +87,11 @@ you pass `--remove-admin-portal-origin`.
 | `norbix project admin-portal set-service-user <id>` | pick the service user it acts as | `PUT /settings/admin-portal/service-user` |
 | `norbix project admin-portal set-url (<url> \| --clear)` | save the address where you run the portal (its origin joins CORS), or remove it | `PATCH /settings/admin-url` |
 
-## Legal documents
-
-| command | what it does | endpoint |
-|---|---|---|
-| `norbix project legal set [--terms-file <md>] [--privacy-file <md>] [--clear-terms] [--clear-privacy]` | save the Terms & Conditions and Privacy Policy | `PATCH /settings/legal` |
-| `norbix project legal show <terms\|privacy>` | read one the way the public does | API host `GET /{version}/public/projects/{ProjectId}/legal/{Kind}` |
-
-The server clears a document it does not get, so `legal set` with one file
-reads the other from the project and sends it back unchanged.
-
 ## What the public sees
 
 The public project config (`project public-config`) is what an admin portal or
 a sign-in page reads before anyone signs in. It always holds the brand, the
-sign-in methods and the password policy; saved legal documents are always
-public too.
+sign-in methods and the password policy.
 
 | command | what it does | endpoint |
 |---|---|---|
