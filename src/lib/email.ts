@@ -5,7 +5,7 @@ import {Flags} from '@oclif/core'
 import {readJsonInput} from './json.js'
 
 // Shared with the push and SMS commands, used here unchanged.
-export {parseTokens, readJsonObject} from './push.js'
+export {mergeCampaignConfig, parseTokens, readJsonObject} from './push.js'
 export {toUnixSeconds} from './sms.js'
 
 /** Read a JSON array from a flag: inline JSON, `-` for stdin, or `@path` for a file. */

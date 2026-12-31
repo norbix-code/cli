@@ -6,7 +6,7 @@ import {readJsonInput} from './json.js'
 
 // `readJsonObject` and `parseTokens` are shared with the push commands; they
 // live in ./push.ts and are used here unchanged.
-export {parseTokens, readJsonObject} from './push.js'
+export {mergeCampaignConfig, parseTokens, readJsonObject} from './push.js'
 
 /** Flags shared by `sms template create` and `sms template update`. */
 export interface SmsTemplateFlags {

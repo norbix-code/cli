@@ -5,6 +5,7 @@ import {
   EMAIL_AUDIENCE_HELP,
   emailAudienceFields,
   emailAudienceFlags,
+  mergeCampaignConfig,
   parseTokens,
   readJsonObject,
   toUnixSeconds,
@@ -60,18 +61,17 @@ object and is merged into the campaign.`
     const client = this.client(flags)
 
     const extra = flags.config ? await readJsonObject(flags.config, 'config') : {}
-    const campaign: Record<string, unknown> = {
-      ...extra,
+    const campaign = mergeCampaignConfig(extra, {
       templateId: flags.template,
       integrationId: flags.integration,
       validationIntegrationId: flags['validation-integration'],
       language: flags.language,
-      initiatorId: flags.initiator ?? extra.initiatorId,
+      initiatorId: flags.initiator,
       notes: flags.notes,
       campaignTime: flags.at ? toUnixSeconds(flags.at) : undefined,
       mappedTokens: parseTokens(flags.token),
       ...emailAudienceFields(flags, (message) => this.error(message)),
-    }
+    })
 
     // `campaign` is one of five request subclasses picked by `source`; the
     // generated type is the base, so the body is cast.
