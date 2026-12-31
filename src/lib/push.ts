@@ -35,6 +35,26 @@ export function parseTokens(values: string[] | undefined): TokenMapping[] | unde
   })
 }
 
+/**
+ * The campaign fields from the flags on top of the ones in `--config`. A flag
+ * that is left out never wipes the same field of the config. `--token` adds to
+ * the config's `mappedTokens` and wins on the same key.
+ */
+export function mergeCampaignConfig(
+  config: Record<string, unknown>,
+  fromFlags: Record<string, unknown>,
+): Record<string, unknown> {
+  const set = Object.fromEntries(Object.entries(fromFlags).filter(([, value]) => value !== undefined))
+  const merged = {...config, ...set}
+  if (Array.isArray(config.mappedTokens) && Array.isArray(set.mappedTokens)) {
+    const flagTokens = set.mappedTokens as TokenMapping[]
+    const keys = new Set(flagTokens.map((token) => token.key))
+    merged.mappedTokens = [...(config.mappedTokens as TokenMapping[]).filter((token) => !keys.has(token?.key)), ...flagTokens]
+  }
+
+  return merged
+}
+
 /** Flags shared by `push template create` and `push template update`. */
 export interface TemplateFlags {
   name: string

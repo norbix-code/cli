@@ -5,6 +5,7 @@ import {
   EMAIL_AUDIENCE_HELP,
   emailAudienceFields,
   emailAudienceFlags,
+  mergeCampaignConfig,
   parseTokens,
   readJsonObject,
 } from '../../lib/email.js'
@@ -98,8 +99,7 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
     }
 
     const extra = flags.config ? await readJsonObject(flags.config, 'config') : {}
-    // A flag that is left out must not wipe the same key in --config.
-    const fromFlags: Record<string, unknown> = {
+    const campaign = mergeCampaignConfig(extra, {
       templateId: flags.template,
       integrationId: flags.integration,
       validationIntegrationId: flags['validation-integration'],
@@ -108,8 +108,7 @@ Anything the flags do not cover goes in --config as a JSON object and is merged 
       notes: flags.notes,
       mappedTokens: parseTokens(flags.token),
       ...emailAudienceFields(flags as typeof flags & {audience: string}, (message) => this.error(message)),
-    }
-    const campaign = {...extra, ...Object.fromEntries(Object.entries(fromFlags).filter(([, v]) => v !== undefined))}
+    })
 
     const client = this.client(flags)
     const what = flags.id ? `Update scheduler task ${flags.id}` : `Create scheduler task "${flags.name}"`

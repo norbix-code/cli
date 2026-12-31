@@ -1,7 +1,7 @@
 import {Flags} from '@oclif/core'
 
 import {BaseCommand} from '../../../base.js'
-import {parseTokens, readJsonObject, SMS_AUDIENCES, TIME_ZONE_RULES, toUnixSeconds} from '../../../lib/sms.js'
+import {mergeCampaignConfig, parseTokens, readJsonObject, SMS_AUDIENCES, TIME_ZONE_RULES, toUnixSeconds} from '../../../lib/sms.js'
 
 export default class SmsCampaignCreate extends BaseCommand {
   static description = `Create an SMS campaign
@@ -71,14 +71,13 @@ goes in --config as a JSON object and is merged into the delivery settings.`
 
     const audience = SMS_AUDIENCES[flags.audience]!
     const extra = flags.config ? await readJsonObject(flags.config, 'config') : {}
-    const settings: Record<string, unknown> = {
-      ...extra,
+    const settings = mergeCampaignConfig(extra, {
       recipientsSourceType: audience.deliveryType,
       campaignTime: flags.at ? toUnixSeconds(flags.at) : undefined,
       respectTimeZoneSettings: flags['respect-time-zone'] ? TIME_ZONE_RULES[flags['respect-time-zone']] : undefined,
       mappedTokens: parseTokens(flags.token),
       ...this.audienceFields(flags),
-    }
+    })
 
     // The server reads `deliveryType` and then exactly the matching settings
     // block (allUsers / specifiedUsers / accountUsers / collection / phoneNumbers).

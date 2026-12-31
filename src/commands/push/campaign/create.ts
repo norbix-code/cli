@@ -1,7 +1,7 @@
 import {Flags} from '@oclif/core'
 
 import {BaseCommand} from '../../../base.js'
-import {audienceFields, audienceFlags, parseTokens, readJsonObject} from '../../../lib/push.js'
+import {audienceFields, audienceFlags, mergeCampaignConfig, parseTokens, readJsonObject} from '../../../lib/push.js'
 
 export default class PushCampaignCreate extends BaseCommand {
   static description = `Create a push campaign
@@ -58,17 +58,16 @@ many devices an audience reaches before sending, run
     const client = this.client(flags)
 
     const extra = flags.config ? await readJsonObject(flags.config, 'config') : {}
-    const campaign: Record<string, unknown> = {
-      ...extra,
+    const campaign = mergeCampaignConfig(extra, {
       ...this.audience(flags),
       templateId: flags.template,
       integrationId: flags.integration,
       language: flags.language,
-      initiatorId: flags.initiator ?? extra.initiatorId,
+      initiatorId: flags.initiator,
       notes: flags.notes,
       campaignTime: flags.at ? toUnixSeconds(flags.at) : undefined,
       mappedTokens: parseTokens(flags.token),
-    }
+    })
 
     const res = await client.api.notifications.createPushCampaign({
       campaign,
