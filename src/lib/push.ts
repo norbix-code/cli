@@ -38,13 +38,16 @@ export function parseTokens(values: string[] | undefined): TokenMapping[] | unde
 /**
  * The campaign fields from the flags on top of the ones in `--config`. A flag
  * that is left out never wipes the same field of the config. `--token` adds to
- * the config's `mappedTokens` and wins on the same key.
+ * the config's `mappedTokens` and wins on the same key. A switch such as
+ * `--one-each` reads `false` when it is left out, so `false` counts as left out.
  */
 export function mergeCampaignConfig(
   config: Record<string, unknown>,
   fromFlags: Record<string, unknown>,
 ): Record<string, unknown> {
-  const set = Object.fromEntries(Object.entries(fromFlags).filter(([, value]) => value !== undefined))
+  const set = Object.fromEntries(
+    Object.entries(fromFlags).filter(([key, value]) => value !== undefined && !(value === false && key in config)),
+  )
   const merged = {...config, ...set}
   if (Array.isArray(config.mappedTokens) && Array.isArray(set.mappedTokens)) {
     const flagTokens = set.mappedTokens as TokenMapping[]

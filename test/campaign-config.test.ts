@@ -54,6 +54,14 @@ async function send(testCase: Case, ...extra: string[]): Promise<Record<string, 
   return testCase.fields(sent.at(-1)!)
 }
 
+it.each(cases.filter((c) => c.name === 'email' || c.name === 'scheduler'))(
+  '$name keeps singleEmailStrategy from --config without --one-each',
+  async (testCase) => {
+    const fields = await send(testCase, '--config', '{"singleEmailStrategy":true}')
+    expect(fields.singleEmailStrategy).toBe(true)
+  },
+)
+
 describe.each(cases)('$name campaign --config', (testCase) => {
   const config = JSON.stringify({mappedTokens: [binding], campaignTime: 1_900_000_000})
 
